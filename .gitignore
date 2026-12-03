@@ -10,3 +10,4 @@
 # Hasil build Docker dan catatan berisi password
 *.tar
 docker_postgres.txt
+/backend/.env.docker
