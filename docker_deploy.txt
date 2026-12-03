@@ -1,0 +1,89 @@
+# DEPLOY SERVER-BILLING (backend + importer + frontend + postgres)
+# Urutan penting: network -> postgres -> migrate -> api -> importer -> frontend.
+
+# 1. LAPTOP: build dan kirim
+#    ./build-all.sh
+#    scp server-billing-be.tar server-billing-fe.tar postgres-billing.tar user@server:/tmp/
+
+# 2. SERVER: load image
+docker load -i postgres-billing.tar
+docker load -i server-billing-be.tar
+docker load -i server-billing-fe.tar
+rm /tmp/*.tar
+
+# 3. SERVER: siapkan folder dan .env (tidak ikut image)
+sudo mkdir -p /opt/billing/uploads/cdr/incoming /opt/billing/logs
+sudo nano /opt/billing/.env
+#   Aturan file ini untuk --env-file: tanpa tanda kutip, tanpa spasi di sekitar "=".
+#   DB_HOST=postgres-billing
+#   DB_PORT=5432
+#   DB_NAME=billing_server
+#   DB_USER=postgres
+#   DB_PASSWORD=<sama dengan POSTGRES_PASSWORD>
+#   JWT_SECRET=<hasil: openssl rand -hex 32>
+#   CORS_ORIGINS=http://<ip-server>:5173
+#   CUCM_URL=...  CUCM_USER=...  CUCM_PASSWORD=...
+#   CUCM_RESTRICTED_CSS=Call_Everyone
+#   CUCM_UNRESTRICTED_CSS=PSTN_Incoming
+#   Jangan set NODE_ENV=production: config.js hanya punya blok "development".
+sudo chmod 600 /opt/billing/.env
+
+# 4. SERVER: network dan postgres (tanpa -p, hanya bisa diakses container di billing-net)
+docker network create billing-net
+docker volume create pgdata-billing
+docker run -d --name postgres-billing --restart unless-stopped --network billing-net \
+  -v pgdata-billing:/var/lib/postgresql/data \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD='<password>' -e POSTGRES_DB=billing_server \
+  postgres-billing:17
+until docker exec postgres-billing pg_isready -U postgres -d billing_server; do sleep 2; done
+
+# 5. SERVER: buat tabel (container sekali jalan, otomatis dihapus)
+docker run --rm --network billing-net --env-file /opt/billing/.env \
+  server-billing-be-dev:1.0 npx sequelize-cli db:migrate
+
+# 6. SERVER: API
+docker run -d --name server-billing-api --restart unless-stopped --network billing-net \
+  -p 3000:3000 --env-file /opt/billing/.env \
+  -v /opt/billing/uploads:/app/uploads -v /opt/billing/logs:/app/logs \
+  server-billing-be-dev:1.0
+
+# 7. SERVER: importer CDR (image sama, perintah beda). File CDR dijatuhkan ke /opt/billing/uploads/cdr/incoming
+docker run -d --name server-billing-importer --restart unless-stopped --network billing-net \
+  --env-file /opt/billing/.env \
+  -v /opt/billing/uploads:/app/uploads -v /opt/billing/logs:/app/logs \
+  server-billing-be-dev:1.0 npm start
+
+# 8. SERVER: frontend (VITE_API_URL dibaca saat container start, tidak perlu build ulang kalau IP berubah)
+docker run -d --name server-billing-fe --restart unless-stopped \
+  -p 5173:5173 -e VITE_API_URL=http://<ip-server>:3000/api \
+  server-billing-fe-dev:1.0
+
+# 9. CEK
+docker ps
+curl -s http://localhost:3000/                      # {"message":"Billing System API is running"}
+docker logs --tail 20 server-billing-api            # harus ada "Database connected successfully"
+docker logs --tail 20 server-billing-importer       # harus ada "CDR Importer Service is running"
+#   Buka http://<ip-server>:5173 dari browser, login. Kalau tampil error CORS, cek CORS_ORIGINS.
+
+# 10. DATA AWAL (sekali, kalau database baru)
+#   Jangan pakai db:seed:all: seeder user menanam admin/admin123 dan user1/user123 (password ada di kode repo).
+#   Jalankan satu per satu, tiap seeder cukup sekali (bulkInsert, jalan dua kali menggandakan baris):
+#   docker exec server-billing-api npx sequelize-cli db:seed --seed 20260706000001-seed-kode-pps.js
+#   docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042601-demo-tariffs.js   # hanya kalau tarif demo memang dipakai
+#   Akun login pertama: API tidak punya fitur ganti password, jadi seed user lalu ganti hash lewat SQL
+#   sebelum server dibuka ke jaringan:
+#   docker exec server-billing-api npx sequelize-cli db:seed --seed 20260428135858-demo-users.js
+#   HASH=$(docker exec server-billing-api node -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" '<password-baru>')
+#   docker exec postgres-billing psql -U postgres -d billing_server -c "UPDATE users SET password='$HASH' WHERE username='admin'; DELETE FROM users WHERE username='user1';"
+#   (2024042602-demo-users.js mengisi master_users_extensions dengan data demo: lewati di server asli.)
+
+# UPDATE VERSI BARU
+#   Laptop: ubah tag di build-all.sh (mis. 1.1), build, scp.
+#   Server: docker load, lalu untuk tiap container: docker stop X && docker rm X, jalankan ulang dengan tag baru.
+#   Data aman: postgres ada di volume pgdata-billing, CDR dan log ada di /opt/billing.
+#   Kalau ada migrasi baru, ulangi langkah 5 sebelum menjalankan API baru.
+
+# ROLLBACK: jalankan ulang container dengan tag lama (image lama jangan di-docker rmi dulu).
+
+# FIREWALL: Docker melewati ufw untuk port yang dipublish. Port 3000 dan 5173 terbuka ke jaringan.
+#   Batasi dengan DOCKER-USER iptables atau pasang di belakang nginx kalau server menghadap luar.

@@ -1,0 +1,16 @@
+FROM postgres:17-alpine
+
+EXPOSE 5432
+
+# Wajib diberikan saat run, tidak ditanam di image:
+#   -e POSTGRES_PASSWORD=... -e POSTGRES_USER=... -e POSTGRES_DB=...
+# Tanpa POSTGRES_PASSWORD container berhenti saat start.
+
+# Zona waktu Jakarta, listen di semua interface container (jaringan Docker),
+# shared_buffers 256MB untuk server kecil yang berbagi RAM dengan aplikasi
+CMD ["postgres", \
+     "-c", "listen_addresses=*", \
+     "-c", "timezone=Asia/Jakarta", \
+     "-c", "log_timezone=Asia/Jakarta", \
+     "-c", "shared_buffers=256MB", \
+     "-c", "max_connections=100"]

@@ -1,0 +1,9 @@
+node_modules
+.env
+logs
+uploads
+*.csv
+*.xlsx
+*.tar
+.git
+.DS_Store

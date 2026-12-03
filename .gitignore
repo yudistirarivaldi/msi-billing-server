@@ -5,3 +5,8 @@
 /backend/dist
 /frontend/dist
 /frontend/build
+/backend/logs
+
+# Hasil build Docker dan catatan berisi password
+*.tar
+docker_postgres.txt

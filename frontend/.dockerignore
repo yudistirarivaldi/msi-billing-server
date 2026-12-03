@@ -1,0 +1,7 @@
+node_modules
+dist
+*.csv
+*.tar
+.git
+.DS_Store
+.impeccable
