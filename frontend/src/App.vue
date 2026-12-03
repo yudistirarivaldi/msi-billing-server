@@ -26,6 +26,15 @@
       <!-- Footer Component -->
       <Footer />
     </main>
+
+    <ConfirmModal
+      :show="store.showLogoutConfirm"
+      title="Sign out?"
+      message="Anda akan keluar dari sesi ini."
+      confirm-text="Sign Out"
+      @confirm="store.logout()"
+      @cancel="store.showLogoutConfirm = false"
+    />
   </div>
 </template>
 
@@ -34,6 +43,7 @@ import { onMounted } from 'vue';
 import Sidebar from './components/layout/Sidebar/Sidebar.vue';
 import Header from './components/layout/Header/Header.vue';
 import Footer from './components/layout/Footer/Footer.vue';
+import ConfirmModal from './components/ConfirmModal.vue';
 import { store } from './store/billingStore';
 
 onMounted(() => {

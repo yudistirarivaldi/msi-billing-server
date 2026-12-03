@@ -51,10 +51,15 @@
 
         <button 
           type="submit" 
-          :disabled="isLoading"
-          class="w-full bg-[#D72821] hover:bg-[#b91d18] disabled:bg-red-400 text-white font-bold py-4 rounded-2xl shadow-lg shadow-[#D72821]/30 transition-all flex items-center justify-center gap-2 group"
+          :disabled="isLoading || isSuccess"
+          :class="isSuccess ? 'bg-emerald-600 shadow-emerald-600/30' : 'bg-[#D72821] hover:bg-[#b91d18] disabled:bg-red-400 shadow-[#D72821]/30'"
+          class="w-full text-white font-bold py-4 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 group"
         >
-          <span v-if="isLoading" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+          <span v-if="isSuccess" class="flex items-center gap-2">
+            <CheckCircle2 class="w-5 h-5" />
+            Login Berhasil
+          </span>
+          <span v-else-if="isLoading" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
           <span v-else class="flex items-center gap-2">
             Sign In
             <ArrowRight class="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -74,7 +79,7 @@
 <script setup>
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { User as UserIcon, Lock, ArrowRight, AlertCircle } from 'lucide-vue-next';
+import { User as UserIcon, Lock, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store } from '../../store/billingStore';
 
@@ -84,6 +89,7 @@ const username = ref('');
 const password = ref('');
 const error = ref('');
 const isLoading = ref(false);
+const isSuccess = ref(false);
 
 const handleLogin = async () => {
   isLoading.value = true;
@@ -96,6 +102,9 @@ const handleLogin = async () => {
     });
     
     if (response.data.success) {
+      // store.login() langsung mengganti layout, jadi tampilkan tombol sukses dulu.
+      isSuccess.value = true;
+      await new Promise(resolve => setTimeout(resolve, 800));
       store.login(response.data.user, response.data.token || 'true');
       router.push('/');
     }

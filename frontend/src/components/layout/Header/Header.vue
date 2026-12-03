@@ -34,7 +34,7 @@
 
       <!-- Logout Button -->
       <button 
-        @click="store.logout()" 
+        @click="store.requestLogout()" 
         class="glass-btn p-3 rounded-2xl hover:bg-rose-500/10 hover:border-rose-500/30 transition-all group ml-2"
         title="Sign Out"
       >

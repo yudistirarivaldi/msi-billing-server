@@ -14,6 +14,7 @@ export const store = reactive({
   user: JSON.parse(localStorage.getItem('user') || 'null'),
   isSidebarCollapsed: false,
   refreshCounter: 0,
+  showLogoutConfirm: false,
   
   setStartMonth(m) { this.startMonth = m; },
   setStartYear(y) { this.startYear = y; },
@@ -30,6 +31,8 @@ export const store = reactive({
     localStorage.setItem('user', JSON.stringify(userData));
   },
 
+  requestLogout() { this.showLogoutConfirm = true; },
+
   async logout() {
     try {
       const axios = (await import('../utils/axios')).default;
@@ -38,6 +41,7 @@ export const store = reactive({
       console.error('Backend logout failed:', error);
     }
     
+    this.showLogoutConfirm = false;
     this.isAuthenticated = false;
     this.user = null;
     localStorage.removeItem('token');

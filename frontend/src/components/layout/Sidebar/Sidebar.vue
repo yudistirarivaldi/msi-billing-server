@@ -101,7 +101,7 @@
         </div>
 
         <button 
-          @click="store.logout()" 
+          @click="store.requestLogout()" 
           class="p-2 rounded-xl hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 transition-all flex-shrink-0"
           title="Sign Out"
         >
