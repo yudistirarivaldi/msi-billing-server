@@ -46,7 +46,7 @@
                 <span :class="[
                   'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border border-[#D72821]/10',
                   tariff.call_type === 'Internal' ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400 border-green-500/10' : 
-                  tariff.call_type === 'National' ? 'bg-[#D72821]/10 text-[#D72821]' : 
+                  tariff.call_type === 'National' ? 'bg-[#D72821]/10 text-[#B91D18]' : 
                   'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-400 border-purple-500/10'
                 ]">
                   {{ tariff.call_type }}
@@ -144,6 +144,16 @@
         </form>
       </div>
     </div>
+    <!-- Confirm Modal -->
+    <ConfirmModal 
+      :show="showConfirmModal"
+      title="Delete Tariff"
+      message="Are you sure you want to delete this tariff? This action cannot be undone."
+      confirmText="Delete Tariff"
+      :isLoading="isDeleting"
+      @confirm="executeDelete"
+      @cancel="showConfirmModal = false; itemToDelete = null"
+    />
   </div>
 </template>
 
@@ -151,6 +161,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
+import ConfirmModal from '../../components/ConfirmModal.vue';
 
 const apiBase = '/master/tariffs';
 const tariffs = ref([]);
@@ -240,15 +251,29 @@ const saveTariff = async () => {
   }
 };
 
-const deleteTariff = async (id) => {
-  if (!confirm('Are you sure you want to delete this tariff?')) return;
+const showConfirmModal = ref(false);
+const itemToDelete = ref(null);
+const isDeleting = ref(false);
+
+const deleteTariff = (id) => {
+  itemToDelete.value = id;
+  showConfirmModal.value = true;
+};
+
+const executeDelete = async () => {
+  if (!itemToDelete.value) return;
+  isDeleting.value = true;
   try {
-    await axios.delete(`${apiBase}/${id}`, { withCredentials: true });
+    await axios.delete(`${apiBase}/${itemToDelete.value}`, { withCredentials: true });
     showNotification('Tariff successfully deleted!');
     fetchTariffs();
   } catch (error) {
     console.error('Error deleting tariff:', error);
     showNotification(error.response?.data?.message || 'Failed to delete tariff.', 'error');
+  } finally {
+    isDeleting.value = false;
+    showConfirmModal.value = false;
+    itemToDelete.value = null;
   }
 };
 

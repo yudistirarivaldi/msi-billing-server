@@ -35,7 +35,7 @@
               <th class="p-4 pl-8">Extension</th>
               <th class="p-4">Name</th>
               <th class="p-4">Department & Team</th>
-              <th class="p-4 text-center">Monthly Quota</th>
+              <th class="p-4 min-w-[200px]">Quota Usage</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
           </thead>
@@ -43,12 +43,12 @@
             <tr v-for="(user, index) in paginatedUsers" :key="user.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
               <td class="p-4 pl-8">
                 <div class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
-                  <span class="text-[9px] font-black text-slate-500 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ user.extension }}</span>
+                  <span class="text-[9px] font-black text-slate-600 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ user.extension }}</span>
                 </div>
               </td>
               <td class="p-4">
                 <div class="flex items-center gap-4">
-                  <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#D72821] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
+                  <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
                     {{ user.name.substring(0, 1).toUpperCase() }}
                   </div>
                   <div class="min-w-0">
@@ -61,12 +61,28 @@
                   <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.team.department ? user.team.department.name : '-' }}</span>
                   <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Team: {{ user.team.name }}</span>
                 </div>
-                <span v-else class="text-slate-400">-</span>
+                <span v-else class="text-slate-600 dark:text-slate-400">-</span>
               </td>
-              <td class="p-4 text-center">
-                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#D72821]/10 text-[#D72821] border border-[#D72821]/10">
-                  Rp {{ parseFloat(user.monthly_quota).toLocaleString('id-ID') }}
-                </span>
+              <td class="p-4">
+                <div class="flex flex-col gap-1.5 w-full">
+                  <div class="flex justify-between text-[10px] font-bold">
+                    <span :class="user.is_restricted ? 'text-[#D72821]' : 'text-slate-600 dark:text-slate-400'">
+                      Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}
+                    </span>
+                    <span class="text-slate-600 dark:text-slate-400">Rp {{ parseFloat(user.monthly_quota || 0).toLocaleString('id-ID') }}</span>
+                  </div>
+                  <div class="h-1.5 w-full bg-slate-100 dark:bg-white/5 rounded-full overflow-hidden flex relative">
+                    <div 
+                      class="h-full rounded-full transition-all duration-500"
+                      :class="user.is_restricted ? 'bg-[#D72821]' : (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1) > 0.8 ? 'bg-orange-500' : 'bg-emerald-500')"
+                      :style="{ width: Math.min(100, (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1)) * 100) + '%' }"
+                    ></div>
+                  </div>
+                  <div v-if="user.is_restricted" class="flex items-center gap-1 mt-0.5">
+                    <Lock class="w-3 h-3 text-[#D72821]" />
+                    <span class="text-[9px] font-black text-[#D72821] uppercase tracking-wider">Restricted</span>
+                  </div>
+                </div>
               </td>
               <td class="p-4 pr-8 text-right flex justify-end gap-2">
                 <button @click="openModal(user)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm" title="Edit">
@@ -145,7 +161,7 @@
               <div 
                 @click="showTeamDropdown = !showTeamDropdown" 
                 class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all cursor-pointer flex justify-between items-center"
-                :class="form.team_id ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-400'"
+                :class="form.team_id ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'"
               >
                 <span class="truncate">{{ selectedTeamName || 'Select Team' }}</span>
                 <ChevronRight class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-90': showTeamDropdown }" />
@@ -172,7 +188,7 @@
                     class="dropdown-item px-3 py-2 text-xs text-slate-300 hover:bg-white/5 hover:text-white rounded-lg cursor-pointer transition-colors flex items-center justify-between group"
                     :class="{'bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821]/20 hover:text-[#D72821] dark:hover:text-[#D72821]': form.team_id === team.id}"
                   >
-                    <span class="truncate"><span class="font-mono text-[10px] text-slate-400 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{team.team_code}}</span>{{ team.name }}</span>
+                    <span class="truncate"><span class="font-mono text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{team.team_code}}</span>{{ team.name }}</span>
                     <CheckCircle2 v-if="form.team_id === team.id" class="w-3 h-3 text-[#D72821]" />
                   </div>
                   <div v-if="filteredTeamsDropdown.length === 0" class="p-4 text-center text-xs text-slate-500">
@@ -193,13 +209,24 @@
         </form>
       </div>
     </div>
+    <!-- Confirm Modal -->
+    <ConfirmModal 
+      :show="showConfirmModal"
+      title="Delete User"
+      message="Are you sure you want to delete this user? This action cannot be undone."
+      confirmText="Delete User"
+      :isLoading="isDeleting"
+      @confirm="executeDelete"
+      @cancel="showConfirmModal = false; itemToDelete = null"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
+import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle, Lock } from 'lucide-vue-next';
 import axios from '../../utils/axios';
+import ConfirmModal from '../../components/ConfirmModal.vue';
 
 const apiBase = '/master/users';
 const teamApi = '/master/teams';
@@ -345,15 +372,29 @@ const saveUser = async () => {
   }
 };
 
-const deleteUser = async (id) => {
-  if (!confirm('Are you sure you want to delete this user?')) return;
+const showConfirmModal = ref(false);
+const itemToDelete = ref(null);
+const isDeleting = ref(false);
+
+const deleteUser = (id) => {
+  itemToDelete.value = id;
+  showConfirmModal.value = true;
+};
+
+const executeDelete = async () => {
+  if (!itemToDelete.value) return;
+  isDeleting.value = true;
   try {
-    await axios.delete(`${apiBase}/${id}`, { withCredentials: true });
+    await axios.delete(`${apiBase}/${itemToDelete.value}`, { withCredentials: true });
     showNotification('User successfully deleted!');
     fetchUsers();
   } catch (error) {
     console.error('Error deleting user:', error);
     showNotification(error.response?.data?.message || 'Failed to delete user.', 'error');
+  } finally {
+    isDeleting.value = false;
+    showConfirmModal.value = false;
+    itemToDelete.value = null;
   }
 };
 

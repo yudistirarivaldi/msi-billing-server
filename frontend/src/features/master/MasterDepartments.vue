@@ -122,6 +122,16 @@
         </form>
       </div>
     </div>
+    <!-- Confirm Modal -->
+    <ConfirmModal 
+      :show="showConfirmModal"
+      title="Delete Department"
+      message="Are you sure you want to delete this department? This action cannot be undone."
+      confirmText="Delete Department"
+      :isLoading="isDeleting"
+      @confirm="executeDelete"
+      @cancel="showConfirmModal = false; itemToDelete = null"
+    />
   </div>
 </template>
 
@@ -129,6 +139,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
+import ConfirmModal from '../../components/ConfirmModal.vue';
 
 const apiBase = '/master/departments';
 const departments = ref([]);
@@ -225,15 +236,29 @@ const saveKodePp = async () => {
   }
 };
 
-const deleteKodePp = async (id) => {
-  if (!confirm('Are you sure you want to delete this department?')) return;
+const showConfirmModal = ref(false);
+const itemToDelete = ref(null);
+const isDeleting = ref(false);
+
+const deleteKodePp = (id) => {
+  itemToDelete.value = id;
+  showConfirmModal.value = true;
+};
+
+const executeDelete = async () => {
+  if (!itemToDelete.value) return;
+  isDeleting.value = true;
   try {
-    await axios.delete(`${apiBase}/${id}`, { withCredentials: true });
+    await axios.delete(`${apiBase}/${itemToDelete.value}`, { withCredentials: true });
     showNotification('Department successfully deleted!');
     fetchDepartments();
   } catch (error) {
     console.error('Error deleting Kode PP:', error);
     showNotification(error.response?.data?.message || 'Failed to delete department.', 'error');
+  } finally {
+    isDeleting.value = false;
+    showConfirmModal.value = false;
+    itemToDelete.value = null;
   }
 };
 
