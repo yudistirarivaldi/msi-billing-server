@@ -1,3 +1,4 @@
+const log = require('../logger').child({ label: 'REPORT' });
 const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam } = require('../models');
 const { Op, fn, col, json } = require('sequelize');
 
@@ -413,7 +414,7 @@ class ReportController {
             res.json({ success: true, data: formattedCalls });
         } catch (error) {
             // Log error jika ada kegagalan query database
-            console.error('Error in getRecentCalls:', error);
+            log.error(`Error in getRecentCalls: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }
@@ -562,7 +563,7 @@ class ReportController {
             res.json({ success: true, data: result });
         } catch (error) {
             // Log error secara detail di server backend
-            console.error('Error in getAbnormalCalls:', error);
+            log.error(`Error in getAbnormalCalls: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }
@@ -656,7 +657,7 @@ class ReportController {
             res.json({ success: true, data: result });
         } catch (error) {
             // Log error secara detail di server backend
-            console.error('Error in getLongCalls:', error);
+            log.error(`Error in getLongCalls: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }

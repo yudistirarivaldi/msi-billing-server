@@ -5,12 +5,13 @@ const reportRoutes = require('./routes/reportRoutes');
 const authRoutes = require('./routes/authRoutes');
 const db = require('./models');
 const cronService = require('./cronService');
+const log = require('./logger').child({ label: 'APP' });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:5174'],
+  origin: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5174').split(',').map(o => o.trim()),
   credentials: true
 }));
 app.use(express.json());
@@ -27,16 +28,22 @@ app.use('/api/master', masterDataRoutes);
 app.get('/', (req, res) => res.json({ message: 'Billing System API is running' }));
 
 // Sinkronisasi DB dan Jalankan Server
+const { host, port, database } = db.sequelize.config;
+if (!process.env.JWT_SECRET) log.warn('JWT_SECRET not set, using the default secret. Set it before exposing the API.');
+log.info(`Connecting to database ${database} at ${host}:${port}`);
+
 db.sequelize.authenticate()
     .then(() => {
-        console.log('Database connected successfully');
+        log.info('Database connected successfully');
         app.listen(PORT, () => {
-            console.log(`Server is running on port ${PORT}`);
-            
+            log.info(`Server is running on port ${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`);
+            log.info(`CUCM AXL: ${process.env.CUCM_URL ? 'configured' : 'CUCM_URL not set, using default'}`);
+
             // Start the cron service
             cronService.start();
         });
     })
     .catch(err => {
-        console.error('Unable to connect to the database:', err);
+        log.error(`Unable to connect to the database ${database} at ${host}:${port}: ${err.name} ${err.parent?.code || err.message}`);
+        process.exit(1);
     });

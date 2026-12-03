@@ -1,3 +1,4 @@
+const log = require('../logger').child({ label: 'AUTH' });
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { User } = require('../models');
@@ -65,7 +66,7 @@ class AuthController {
       });
 
     } catch (error) {
-      console.error('Login error:', error);
+      log.error(`Login error: ${error.stack || error}`);
       return res.status(500).json({ 
         success: false, 
         message: 'Internal server error' 
@@ -103,7 +104,7 @@ class AuthController {
       });
 
     } catch (error) {
-      console.error('Auth getMe error:', error);
+      log.error(`Auth getMe error: ${error.stack || error}`);
       return res.status(500).json({ 
         success: false, 
         message: 'Internal server error' 

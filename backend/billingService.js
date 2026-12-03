@@ -3,6 +3,7 @@
 const db = require('./models');
 const { Op } = require('sequelize');
 const cucmService = require('./services/cucmService');
+const log = require('./logger').child({ label: 'QUOTA' });
 
 class BillingService {
 
@@ -73,7 +74,7 @@ class BillingService {
 
       return null;
     } catch (error) {
-      console.error('Error mapping user:', error);
+      log.error(`Error mapping user: ${error.stack || error}`);
       return null;
     }
   }
@@ -105,7 +106,7 @@ class BillingService {
 
       return 0;
     } catch (error) {
-      console.error('Error calculating cost:', error);
+      log.error(`Error calculating cost: ${error.stack || error}`);
       return 0;
     }
   }
@@ -184,7 +185,7 @@ class BillingService {
 
   // Evaluasi Kuota Semua Pengguna
   static async evaluateUserQuotas() {
-    console.log('[QUOTA] Starting user quota evaluation...');
+    log.info('Starting user quota evaluation...');
     try {
       // Dapatkan awal dan akhir bulan berjalan
       const now = new Date();
@@ -220,7 +221,7 @@ class BillingService {
         const quota = parseFloat(user.monthly_quota);
 
         if (totalCost >= quota && !user.is_restricted) {
-          console.log(`[QUOTA] User ${user.name} (${user.extension}) exceeded quota: Rp ${totalCost} >= Rp ${quota}`);
+          log.info(`User ${user.name} (${user.extension}) exceeded quota: Rp ${totalCost} >= Rp ${quota}`);
           
           // Trigger CUCM Restriction
           if (user.device_name) {
@@ -229,21 +230,21 @@ class BillingService {
               await user.update({ is_restricted: true });
               restrictedCount++;
             } else {
-              console.warn(`[QUOTA] Failed to restrict user ${user.name} in CUCM. Marking restricted in DB anyway for testing.`);
+              log.warn(`Failed to restrict user ${user.name} in CUCM. Marking restricted in DB anyway for testing.`);
               // Paksa update ke true di database meskipun CUCM gagal karena environment lokal
               await user.update({ is_restricted: true }); 
             }
           } else {
-            console.warn(`[QUOTA] Cannot restrict user ${user.name} in CUCM (No device_name mapped).`);
+            log.warn(`Cannot restrict user ${user.name} in CUCM (No device_name mapped).`);
             // Opsional: kita bisa menandai is_restricted = true juga di database meskipun gagal di CUCM
             // await user.update({ is_restricted: true }); 
           }
         }
       }
 
-      console.log(`[QUOTA] Evaluation completed. Restricted ${restrictedCount} users.`);
+      log.info(`Evaluation completed. Restricted ${restrictedCount} users.`);
     } catch (error) {
-      console.error('[QUOTA] Error evaluating quotas:', error);
+      log.error(`Error evaluating quotas: ${error.stack || error}`);
     }
   }
 }

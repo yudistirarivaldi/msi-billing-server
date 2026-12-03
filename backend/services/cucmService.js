@@ -1,3 +1,4 @@
+const log = require('../logger').child({ label: 'CUCM' });
 const axios = require('axios');
 const https = require('https');
 
@@ -22,7 +23,7 @@ class CucmService {
    */
   async restrictDevice(deviceName) {
     if (!deviceName) {
-      console.warn('CUCM: Cannot restrict, missing deviceName.');
+      log.warn('Cannot restrict, missing deviceName.');
       return false;
     }
 
@@ -39,7 +40,7 @@ class CucmService {
     `.trim();
 
     try {
-      console.log(`[CUCM] Sending updatePhone for device ${deviceName} with CSS ${this.restrictedCss}`);
+      log.info(`Sending updatePhone for device ${deviceName} with CSS ${this.restrictedCss}`);
       
       const authHeader = 'Basic ' + Buffer.from(`${this.cucmUser}:${this.cucmPassword}`).toString('base64');
 
@@ -55,16 +56,16 @@ class CucmService {
 
       // Basic validation of success response
       if (response.data && response.data.includes('updatePhoneResponse')) {
-        console.log(`[CUCM] Successfully restricted device ${deviceName}`);
+        log.info(`Successfully restricted device ${deviceName}`);
         return true;
       } else {
-        console.warn(`[CUCM] Unexpected response format for ${deviceName}`, response.data);
+        log.warn(`Unexpected response format for ${deviceName}: ${response.data}`);
         return false;
       }
     } catch (error) {
-      console.error(`[CUCM] Failed to update phone ${deviceName}:`, error.message);
+      log.error(`Failed to update phone ${deviceName}: ${error.message}`);
       if (error.response) {
-        console.error(`[CUCM] Response status: ${error.response.status}`, error.response.data);
+        log.error(`Response status: ${error.response.status} ${error.response.data}`);
       }
       return false;
     }
@@ -77,7 +78,7 @@ class CucmService {
    */
   async unrestrictDevice(deviceName) {
     if (!deviceName) {
-      console.warn('CUCM: Cannot unrestrict, missing deviceName.');
+      log.warn('Cannot unrestrict, missing deviceName.');
       return false;
     }
 
@@ -94,7 +95,7 @@ class CucmService {
     `.trim();
 
     try {
-      console.log(`[CUCM] Sending updatePhone for device ${deviceName} with CSS ${this.unrestrictedCss} (UNRESTRICT)`);
+      log.info(`Sending updatePhone for device ${deviceName} with CSS ${this.unrestrictedCss} (UNRESTRICT)`);
       
       const authHeader = 'Basic ' + Buffer.from(`${this.cucmUser}:${this.cucmPassword}`).toString('base64');
 
@@ -109,14 +110,14 @@ class CucmService {
       });
 
       if (response.data && response.data.includes('updatePhoneResponse')) {
-        console.log(`[CUCM] Successfully unrestricted device ${deviceName}`);
+        log.info(`Successfully unrestricted device ${deviceName}`);
         return true;
       } else {
-        console.warn(`[CUCM] Unexpected response format for ${deviceName}`, response.data);
+        log.warn(`Unexpected response format for ${deviceName}: ${response.data}`);
         return false;
       }
     } catch (error) {
-      console.error(`[CUCM] Failed to update phone ${deviceName}:`, error.message);
+      log.error(`Failed to update phone ${deviceName}: ${error.message}`);
       return false;
     }
   }

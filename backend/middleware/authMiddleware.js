@@ -1,3 +1,4 @@
+const log = require('../logger').child({ label: 'AUTH' });
 const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
@@ -35,7 +36,7 @@ const authMiddleware = (req, res, next) => {
       });
     }
     
-    console.error('Auth middleware error:', error);
+    log.error(`Auth middleware error: ${error.stack || error}`);
     return res.status(500).json({
       success: false,
       message: 'Internal server error.'

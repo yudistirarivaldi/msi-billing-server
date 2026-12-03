@@ -17,28 +17,15 @@ const CONFIG = {
   batchDelay: 1000
 };
 
-// Logger utility
+// Logger utility (adapter ke winston agar pemanggilan di file ini tidak berubah)
+const log = require('./logger').child({ label: 'IMPORT' });
 const logger = {
-  info: (message, data = null) => {
-    const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] [INFO] ${message}`, data ? JSON.stringify(data, null, 2) : '');
-  },
-  error: (message, error = null) => {
-    const timestamp = new Date().toISOString();
-    console.error(`[${timestamp}] [ERROR] ${message}`, error ? error.stack || error : '');
-  },
-  watcher: (message) => {
-    const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] [WATCHER] ${message}`);
-  },
-  processing: (message) => {
-    const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] [PROCESSING] ${message}`);
-  },
-  success: (message) => {
-    const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] [SUCCESS] ${message}`);
-  }
+  info: (message, data = null) => log.info(data ? `${message} ${JSON.stringify(data)}` : message),
+  error: (message, error = null) => log.error(error ? `${message} ${error.stack || error}` : message),
+  watcher: (message) => log.info(`[WATCHER] ${message}`),
+  // Per baris CSV: level debug supaya file besar tidak membanjiri log
+  processing: (message) => log.debug(message),
+  success: (message) => log.info(message)
 };
 
 // Ensure directories exist
