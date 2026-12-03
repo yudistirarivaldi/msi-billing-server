@@ -7,7 +7,7 @@
       <!-- Period Filter -->
       <div class="glass p-1.5 rounded-2xl flex items-center gap-2 shadow-sm border border-[#D72821]/10">
         <div class="flex items-center gap-2 px-3 border-r border-slate-200 dark:border-white/10 py-1">
-          <span class="text-[10px] font-black text-slate-400 uppercase tracking-tighter mr-1">From</span>
+          <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">From</span>
           <select 
             :value="store.startMonth" 
             @change="e => store.setStartMonth(parseInt(e.target.value))"
@@ -26,7 +26,7 @@
         </div>
 
         <div class="flex items-center gap-2 px-3 py-1">
-          <span class="text-[10px] font-black text-slate-400 uppercase tracking-tighter mr-1">To</span>
+          <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">To</span>
           <select 
             :value="store.endMonth" 
             @change="e => store.setEndMonth(parseInt(e.target.value))"
@@ -50,9 +50,9 @@
     <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
       <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
         <div>
-          <p class="text-white/60 font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Financial Engine</p>
+          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Financial Engine</p>
           <h2 class="text-4xl font-black mb-2 tracking-tight">Invoice Management</h2>
-          <p class="text-white/70 text-lg max-w-2xl font-medium">Generate professional billing statements with one click</p>
+          <p class="text-white text-lg max-w-2xl font-medium">Generate professional billing statements with one click</p>
         </div>
         <div class="hidden lg:block opacity-20">
           <FileText class="w-32 h-32" />
@@ -71,7 +71,7 @@
             'px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300',
             currentType === type 
               ? 'bg-[#D72821] text-white shadow-lg shadow-[#D72821]/20' 
-              : 'text-slate-400 hover:text-[#D72821] dark:hover:text-white'
+              : 'text-slate-600 dark:text-slate-400 hover:text-[#D72821] dark:hover:text-white'
           ]"
         >
           {{ typeLabel(type) }}
@@ -80,7 +80,7 @@
 
       <div class="flex items-center gap-4">
         <div class="relative group">
-          <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-[#D72821] transition-all" />
+          <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-400 group-focus-within:text-[#D72821] transition-all" />
           <input 
             v-model="searchQuery"
             type="text" 

@@ -91,7 +91,7 @@
     <!-- Profile Area -->
     <div class="p-4 mt-auto border-t border-white/5">
       <div class="profile-card p-4 rounded-2xl flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-rose-500 flex-shrink-0 flex items-center justify-center text-sm font-bold text-white shadow-lg">
+        <div class="w-10 h-10 rounded-xl bg-[#D72821] flex-shrink-0 flex items-center justify-center text-sm font-bold text-white shadow-lg">
           {{ store.user?.username?.substring(0, 2).toUpperCase() || 'YR' }}
         </div>
         

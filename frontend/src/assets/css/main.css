@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Tailwind v4 mengabaikan darkMode di tailwind.config.js; tanpa ini dark: mengikuti setting OS, bukan class .dark */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --primary: #D72821;
   --primary-hover: #b91d18;

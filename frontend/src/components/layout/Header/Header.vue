@@ -25,11 +25,12 @@
         <RefreshCw class="w-5 h-5 text-[#D72821] group-hover:text-white transition-colors" />
       </button>
 
-      <!-- Dark Mode Toggle -->
+      <!-- Dark Mode Toggle: disembunyikan sementara, fokus light theme (import Moon/Sun ikut dikembalikan saat diaktifkan lagi)
       <button @click="store.toggleTheme()" class="glass-btn p-3 rounded-2xl hover:scale-110 transition-all active:scale-95">
         <Moon v-if="!store.isDark" class="w-5 h-5 text-[#D72821]" />
         <Sun v-else class="w-5 h-5 text-amber-500" />
       </button>
+      -->
 
       <!-- Logout Button -->
       <button 
@@ -46,7 +47,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { Moon, Sun, Calendar, LogOut, Menu, RefreshCw } from 'lucide-vue-next';
+import { LogOut, Menu, RefreshCw } from 'lucide-vue-next';
 import { store } from '../../../store/billingStore';
 import './Header.css';
 

@@ -14,9 +14,9 @@
 
       <form @submit.prevent="handleLogin" class="space-y-6">
         <div class="space-y-2">
-          <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Username</label>
+          <label class="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest ml-1">Username</label>
           <div class="relative group">
-            <UserIcon class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-[#D72821] transition-colors" />
+            <UserIcon class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-400 group-focus-within:text-[#D72821] transition-colors" />
             <input 
               v-model="username"
               type="text" 
@@ -29,11 +29,11 @@
 
         <div class="space-y-2">
           <div class="flex justify-between items-center ml-1">
-            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Password</label>
+            <label class="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest">Password</label>
             <a href="#" class="text-[10px] font-bold text-[#D72821] uppercase tracking-widest hover:text-[#b91d18] transition-colors">Forgot?</a>
           </div>
           <div class="relative group">
-            <Lock class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-[#D72821] transition-colors" />
+            <Lock class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-400 group-focus-within:text-[#D72821] transition-colors" />
             <input 
               v-model="password"
               type="password" 
@@ -63,7 +63,7 @@
       </form>
 
       <div class="mt-10 text-center">
-        <p class="text-xs text-slate-400">
+        <p class="text-xs text-slate-600 dark:text-slate-400">
           Managed by <span class="text-slate-900 font-semibold">MSI IT Infrastructure</span>
         </p>
       </div>

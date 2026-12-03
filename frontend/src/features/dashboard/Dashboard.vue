@@ -4,9 +4,9 @@
     <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
       <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
         <div>
-          <p class="text-white/60 font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Operational Summary</p>
+          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Operational Summary</p>
           <h2 class="text-4xl font-black mb-2">Billing Dashboard</h2>
-          <p class="text-white/70 text-lg max-w-3xl">Real-time operational summary, call utilization trends, and abnormal activity alerts for {{ new Date().getFullYear() }}.</p>
+          <p class="text-white text-lg max-w-3xl">Real-time operational summary, call utilization trends, and abnormal activity alerts for {{ new Date().getFullYear() }}.</p>
         </div>
         <div class="hidden lg:block opacity-20">
           <Activity class="w-32 h-32" />
@@ -73,7 +73,7 @@
             
             <div class="grid grid-cols-2 gap-6 py-4 border-t border-[#D72821]/10 mb-3">
               <div class="min-w-0">
-                <p class="text-[9px] font-black text-slate-400 uppercase mb-1">Destination</p>
+                <p class="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase mb-1">Destination</p>
                 <p v-if="alert.destination_name" class="text-xs font-black text-[#D72821] truncate mb-0.5">
                   {{ alert.destination_name }}
                 </p>
@@ -82,7 +82,7 @@
                 </p>
               </div>
               <div class="text-right shrink-0">
-                <p class="text-[9px] font-black text-slate-400 uppercase mb-1">Duration</p>
+                <p class="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase mb-1">Duration</p>
                 <p class="text-sm font-black text-[#D72821]">{{ alert.duration_formatted }}</p>
               </div>
             </div>
@@ -90,7 +90,7 @@
             <div class="flex items-center justify-between text-[10px] bg-slate-50 dark:bg-white/[0.02] p-3 rounded-2xl border border-[#D72821]/10">              
               <div class="flex items-center gap-1.5" title="Start Call (Dialing Time)">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                <span class="text-slate-400 font-bold uppercase tracking-tight">Start:</span>
+                <span class="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight">Start:</span>
                 <span class="font-black text-[#D72821]">{{ alert.timeline?.dial_time ? formatTime(alert.timeline.dial_time) : formatTime(alert.normalized_time) }}</span>
               </div>
               
@@ -98,7 +98,7 @@
               
               <div class="flex items-center gap-1.5" title="End Call (Disconnect Time)">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                <span class="text-slate-400 font-bold uppercase tracking-tight">End:</span>
+                <span class="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight">End:</span>
                 <span class="font-black text-[#D72821]">{{ alert.timeline?.disconnect_time ? formatTime(alert.timeline.disconnect_time) : formatTime(alert.normalized_time) }}</span>
               </div>
             </div>
@@ -147,7 +147,7 @@
                     <div class="text-[11px] font-bold text-[#D72821]">
                       {{ call.timeline?.dial_time ? formatTime(call.timeline.dial_time) : formatTime(call.normalized_time) }}
                     </div>
-                    <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                    <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                       Start
                     </div>
                   </div>
@@ -158,7 +158,7 @@
                     <div class="text-[11px] font-bold text-[#D72821]">
                       {{ call.timeline?.disconnect_time ? formatTime(call.timeline.disconnect_time) : formatTime(call.normalized_time) }}
                     </div>
-                    <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                    <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                       End
                     </div>
                   </div>
@@ -172,7 +172,7 @@
                 <td class="p-4">
                   <div class="flex items-center gap-4">
                     
-                    <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#D72821] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
+                    <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
                       {{ (call.user?.name || call.caller_extension).substring(0, 1).toUpperCase() }}
                     </div>
                     <div class="min-w-0">
@@ -180,14 +180,14 @@
                       <div class="text-sm font-black text-[#D72821] truncate mb-0.5">{{ call.user?.name || 'Unknown User' }}</div>
                       
                       <div class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
-                        <span class="text-[9px] font-black text-slate-500 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ call.caller_extension }}</span>
+                        <span class="text-[9px] font-black text-slate-600 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ call.caller_extension }}</span>
                       </div>
                     </div>
                   </div>
                 </td>
                 
                 <td class="p-4 text-center">
-                  <span class="px-2 py-0.5 rounded-lg text-[9px] font-bold bg-[#D72821]/10 text-[#D72821] uppercase border border-[#D72821]/10">
+                  <span class="px-2 py-0.5 rounded-lg text-[9px] font-bold bg-[#D72821]/10 text-[#B91D18] uppercase border border-[#D72821]/10">
                     {{ call.call_type }}
                   </span>
                 </td>
@@ -196,7 +196,7 @@
                   <div class="text-xs font-black text-[#D72821]">
                     {{ Math.floor(call.duration / 60) }}m {{ call.duration % 60 }}s
                   </div>
-                  <div class="text-[10px] text-slate-400 font-bold uppercase tracking-tight mt-0.5">
+                  <div class="text-[10px] text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight mt-0.5">
                     {{ call.duration }} sec
                   </div>
                 </td>
@@ -244,7 +244,7 @@
             @click="openSpenderModal(caller)"
             class="flex items-center justify-between p-4 bg-white/5 dark:bg-white/[0.03] rounded-[2rem] border-2 border-[#D72821]/20 hover:border-[#D72821] hover:scale-[1.02] active:scale-[0.98] cursor-pointer transition-all">
             <div class="flex items-center gap-4">
-              <div class="w-10 h-10 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#D72821]">#{{ i+1 }}</div>
+              <div class="w-10 h-10 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18]">#{{ i+1 }}</div>
               <div>
                 <p class="text-xs font-black text-[#D72821]">{{ caller.user?.name || 'Unknown' }}</p>
                 <p class="text-[9px] text-slate-500 uppercase tracking-widest font-bold">{{ caller.user?.department || 'NO DEPT' }}</p>
@@ -322,7 +322,7 @@
             
             <div v-if="isLoadingCalls" class="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
               <div class="w-8 h-8 border-4 border-[#D72821] border-t-transparent rounded-full animate-spin"></div>
-              <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Fetching calls data...</p>
+              <p class="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400">Fetching calls data...</p>
             </div>
 
             
@@ -347,7 +347,7 @@
                   
                   <tr v-for="(call, index) in paginatedModalCalls" :key="call.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.01] transition-all">
                     
-                    <td class="p-4 pl-6 text-slate-400 font-mono font-bold">
+                    <td class="p-4 pl-6 text-slate-600 dark:text-slate-400 font-mono font-bold">
                       {{ (modalCurrentPage - 1) * modalItemsPerPage + index + 1 }}
                     </td>
                     
@@ -358,7 +358,7 @@
                         <div class="text-[11px] font-bold text-[#D72821]">
                           {{ call.timeline?.dial_time ? formatTime(call.timeline.dial_time) : formatTime(call.normalized_time) }}
                         </div>
-                        <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                        <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                           Start
                         </div>
                       </div>
@@ -369,7 +369,7 @@
                         <div class="text-[11px] font-bold text-[#D72821]">
                           {{ call.timeline?.disconnect_time ? formatTime(call.timeline.disconnect_time) : formatTime(call.normalized_time) }}
                         </div>
-                        <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                        <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                           End
                         </div>
                       </div>

@@ -7,7 +7,8 @@ export const store = reactive({
   startYear: new Date().getFullYear().toString(),
   endMonth: new Date().getMonth() + 1,
   endYear: new Date().getFullYear().toString(),
-  isDark: localStorage.getItem('darkMode') === 'true', 
+  // Dikunci light sementara (toggle tema disembunyikan). Kembalikan ke localStorage.getItem('darkMode') === 'true' saat dark mode diaktifkan lagi.
+  isDark: false,
   currentTab: 'dashboard',
   isAuthenticated: !!localStorage.getItem('token'),
   user: JSON.parse(localStorage.getItem('user') || 'null'),

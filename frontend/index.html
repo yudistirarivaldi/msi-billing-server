@@ -10,13 +10,8 @@
     <!-- Inline script to prevent theme glitch -->
     <script>
       (function() {
-        const savedMode = localStorage.getItem('darkMode');
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (savedMode === 'true' || (!savedMode && prefersDark)) {
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-        }
+        // Light dikunci sementara (toggle tema disembunyikan). Logika lama: baca localStorage 'darkMode' dan prefers-color-scheme.
+        document.documentElement.classList.remove('dark');
       })();
     </script>
   </head>

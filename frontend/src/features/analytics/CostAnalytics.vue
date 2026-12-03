@@ -7,7 +7,7 @@
       <!-- Period Filter -->
       <div class="glass p-1.5 rounded-2xl flex items-center gap-2 shadow-sm border border-[#D72821]/10">
         <div class="flex items-center gap-2 px-3 border-r border-slate-200 dark:border-white/10 py-1">
-          <span class="text-[10px] font-black text-slate-400 uppercase tracking-tighter mr-1">From</span>
+          <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">From</span>
           <select 
             :value="store.startMonth" 
             @change="e => store.setStartMonth(parseInt(e.target.value))"
@@ -26,7 +26,7 @@
         </div>
 
         <div class="flex items-center gap-2 px-3 py-1">
-          <span class="text-[10px] font-black text-slate-400 uppercase tracking-tighter mr-1">To</span>
+          <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">To</span>
           <select 
             :value="store.endMonth" 
             @change="e => store.setEndMonth(parseInt(e.target.value))"
@@ -50,9 +50,9 @@
     <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
       <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
         <div>
-          <p class="text-white/60 font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Analytical Intelligence</p>
+          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Analytical Intelligence</p>
           <h2 class="text-4xl font-black mb-2 tracking-tight">Cost Analytics</h2>
-          <p class="text-white/70 text-lg max-w-2xl font-medium">Deep dive into communication expenses and usage patterns.</p>
+          <p class="text-white text-lg max-w-2xl font-medium">Deep dive into communication expenses and usage patterns.</p>
         </div>
         <div class="hidden lg:block opacity-20">
           <TrendingUp class="w-32 h-32" />
@@ -84,7 +84,7 @@
               </div>
               <div class="text-right">
                 <p class="text-sm font-black text-[#D72821] tabular-nums">Rp {{ parseFloat(item.total_cost).toLocaleString() }}</p>
-                <p class="text-[10px] font-bold text-slate-400 italic">{{ getPercent(item.total_cost) }}% of period</p>
+                <p class="text-[10px] font-bold text-slate-600 dark:text-slate-400 italic">{{ getPercent(item.total_cost) }}% of period</p>
               </div>
             </div>
             
@@ -124,7 +124,7 @@
             class="flex items-center justify-between p-4 bg-white/5 rounded-[2rem] border border-white/5 hover:border-[#D72821] hover:scale-[1.02] active:scale-[0.98] cursor-pointer transition-all group"
           >
             <div class="flex items-center gap-4 min-w-0">
-              <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#D72821] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-inner">
+              <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-inner">
                 {{ (user.user?.name || 'U').substring(0, 1).toUpperCase() }}
               </div>
               <div class="min-w-0">
@@ -134,7 +134,7 @@
             </div>
             <div class="text-right shrink-0">
               <p class="text-xs font-black text-[#D72821] tabular-nums">Rp {{ parseFloat(user.total_cost).toLocaleString() }}</p>
-              <p class="text-[9px] text-slate-400 font-bold uppercase tracking-widest">{{ Math.floor(user.total_duration / 60) }} min</p>
+              <p class="text-[9px] text-slate-600 dark:text-slate-400 font-bold uppercase tracking-widest">{{ Math.floor(user.total_duration / 60) }} min</p>
             </div>
           </div>
           
@@ -209,7 +209,7 @@
             <!-- Animasi Loading Spinner Saat Mengambil Data -->
             <div v-if="isLoadingCalls" class="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
               <div class="w-8 h-8 border-4 border-[#D72821] border-t-transparent rounded-full animate-spin"></div>
-              <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Fetching calls data...</p>
+              <p class="text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400">Fetching calls data...</p>
             </div>
 
             <!-- Tampilan Jika Data Kosong -->
@@ -234,7 +234,7 @@
                   <!-- Melakukan perulangan untuk setiap panggilan terpaginasi dari hasil filter -->
                   <tr v-for="(call, index) in paginatedModalCalls" :key="call.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.01] transition-all">
                     <!-- Kolom nomor urut baris (1-indexed berdasarkan posisi halaman) -->
-                    <td class="p-4 pl-6 text-slate-400 font-mono font-bold">
+                    <td class="p-4 pl-6 text-slate-600 dark:text-slate-400 font-mono font-bold">
                       {{ (modalCurrentPage - 1) * modalItemsPerPage + index + 1 }}
                     </td>
                     <!-- Kolom rincian waktu mulai (Start Call) dan waktu berakhir (End Call) hasil konversi epoch Cisco -->
@@ -245,7 +245,7 @@
                         <div class="text-[11px] font-bold text-[#D72821]">
                           {{ call.timeline?.dial_time ? formatTime(call.timeline.dial_time) : formatTime(call.normalized_time) }}
                         </div>
-                        <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                        <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                           Start
                         </div>
                       </div>
@@ -256,7 +256,7 @@
                         <div class="text-[11px] font-bold text-[#D72821]">
                           {{ call.timeline?.disconnect_time ? formatTime(call.timeline.disconnect_time) : formatTime(call.normalized_time) }}
                         </div>
-                        <div class="text-[8px] text-slate-400 uppercase font-mono font-black tracking-tighter">
+                        <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
                           End
                         </div>
                       </div>
