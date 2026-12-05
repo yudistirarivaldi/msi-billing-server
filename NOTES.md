@@ -29,10 +29,9 @@ Data di sana tidak boleh diubah sembarangan.
 
 ## Temuan lain yang belum dikerjakan
 
-- `/api/reports` dan `/api/master` belum memakai `authMiddleware` (app.js).
 - Fallback kredensial/secret di kode: password CUCM `123456`, `JWT_SECRET` default.
-- `axios` belum ada di `backend/package.json` (saat ini ter-resolve dari `~/node_modules`).
-- `getInvoicePerCostCenter` memakai kolom `cost_center` yang sudah dihapus migrasi.
+- `/api/reports` dan `/api/master` sudah wajib login, tapi belum ada pembedaan role: semua user yang login bisa mengubah master data.
+- Pilihan tahun di filter periode (InvoiceEngine dan header) masih ditulis tetap 2025 dan 2026.
 - Kuota yang dinaikkan tidak otomatis membuka restriction (baru buka saat cron tanggal 1).
 - Importer: satu transaksi per file dan insert raw SQL dengan interpolasi string.
 - Tabel `users` berisi baris duplikat (`admin`, `user1` masing-masing 4x).
