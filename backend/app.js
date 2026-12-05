@@ -3,6 +3,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const reportRoutes = require('./routes/reportRoutes');
 const authRoutes = require('./routes/authRoutes');
+const { authMiddleware } = require('./middleware/authMiddleware');
 const db = require('./models');
 const cronService = require('./cronService');
 const log = require('./logger').child({ label: 'APP' });
@@ -21,8 +22,8 @@ const masterDataRoutes = require('./routes/masterDataRoutes');
 
 // API Routes
 app.use('/api/auth', authRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/master', masterDataRoutes);
+app.use('/api/reports', authMiddleware, reportRoutes);
+app.use('/api/master', authMiddleware, masterDataRoutes);
 
 // Health Check
 app.get('/', (req, res) => res.json({ message: 'Billing System API is running' }));
