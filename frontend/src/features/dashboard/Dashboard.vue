@@ -22,6 +22,9 @@
       </div>
     </div>
 
+    <!-- Users over quota (Block) and blocked users (Unblock); hidden when there are none -->
+    <QuotaPanel />
+
     <!-- Middle Section -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <!-- Utilization Chart -->
@@ -461,6 +464,7 @@
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { Activity, Search, AlertTriangle, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X, PhoneCall } from 'lucide-vue-next';
 import axios from '../../utils/axios';
+import QuotaPanel from '../quota/QuotaPanel.vue';
 import { store } from '../../store/billingStore';
 import './Dashboard.css';
 

@@ -19,11 +19,13 @@ app.use(express.json());
 app.use(cookieParser());
 
 const masterDataRoutes = require('./routes/masterDataRoutes');
+const quotaRoutes = require('./routes/quotaRoutes');
 
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', authMiddleware, reportRoutes);
 app.use('/api/master', authMiddleware, masterDataRoutes);
+app.use('/api/quota', authMiddleware, quotaRoutes);
 
 // Health Check
 app.get('/', (req, res) => res.json({ message: 'Billing System API is running' }));
@@ -38,7 +40,7 @@ db.sequelize.authenticate()
         log.info('Database connected successfully');
         app.listen(PORT, () => {
             log.info(`Server is running on port ${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`);
-            log.info(`CUCM AXL: ${process.env.CUCM_URL ? 'configured' : 'CUCM_URL not set, using default'}`);
+            log.info(`CUCM AXL: ${process.env.CUCM_URL ? 'configured' : 'CUCM_URL not set, Block/Unblock disabled'}`);
 
             // Start the cron service
             cronService.start();
