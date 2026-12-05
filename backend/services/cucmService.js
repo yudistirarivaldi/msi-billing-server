@@ -4,9 +4,10 @@ const https = require('https');
 
 class CucmService {
   constructor() {
-    this.cucmUrl = process.env.CUCM_URL || 'https://198.28.533.2:8443/axl/';
-    this.cucmUser = process.env.CUCM_USER || 'admin';
-    this.cucmPassword = process.env.CUCM_PASSWORD || '123456';
+    // Tanpa nilai bawaan: kalau CUCM_URL kosong, tidak ada request dan kredensial tidak dikirim ke mana pun.
+    this.cucmUrl = process.env.CUCM_URL;
+    this.cucmUser = process.env.CUCM_USER;
+    this.cucmPassword = process.env.CUCM_PASSWORD;
     this.restrictedCss = process.env.CUCM_RESTRICTED_CSS || 'Call_Everyone';
     this.unrestrictedCss = process.env.CUCM_UNRESTRICTED_CSS || 'PSTN_Incoming';
 
@@ -14,6 +15,10 @@ class CucmService {
     this.httpsAgent = new https.Agent({
       rejectUnauthorized: false
     });
+  }
+
+  isConfigured() {
+    return Boolean(this.cucmUrl && this.cucmUser && this.cucmPassword);
   }
 
   /**
@@ -26,13 +31,17 @@ class CucmService {
       log.warn('Cannot restrict, missing deviceName.');
       return false;
     }
+    if (!this.isConfigured()) {
+      log.warn('Cannot restrict, CUCM_URL/CUCM_USER/CUCM_PASSWORD not set.');
+      return false;
+    }
 
     const xmlBody = `
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns="http://www.cisco.com/AXL/API/14.0">
    <soapenv:Header/>
    <soapenv:Body>
       <ns:updatePhone>
-         <name>UCSFRBARROWS</name>
+         <name>${deviceName}</name>
          <callingSearchSpaceName>${this.restrictedCss}</callingSearchSpaceName>
       </ns:updatePhone>
    </soapenv:Body>
@@ -79,6 +88,10 @@ class CucmService {
   async unrestrictDevice(deviceName) {
     if (!deviceName) {
       log.warn('Cannot unrestrict, missing deviceName.');
+      return false;
+    }
+    if (!this.isConfigured()) {
+      log.warn('Cannot unrestrict, CUCM_URL/CUCM_USER/CUCM_PASSWORD not set.');
       return false;
     }
 
