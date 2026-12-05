@@ -62,7 +62,7 @@ docker run --rm --network billing-net server-billing-be-dev:1.0 npx sequelize-cl
 docker run -d --name server-billing-api --restart unless-stopped --network billing-net \
   -p 8445:3000 server-billing-be-dev:1.0
 
-# 7. SERVER: importer CDR (jangan isi CUCM_URL di backend/.env sebelum bug restrictDevice di NOTES.md diperbaiki)
+# 7. SERVER: importer CDR (CUCM_URL di backend/.env tetap kosong sampai Block/Unblock sudah diuji di CUCM lab, lihat NOTES.md)
 docker run -d --name server-billing-importer --restart unless-stopped --network billing-net \
   -v /opt/billing/uploads:/app/uploads server-billing-be-dev:1.0 npm run start:importer
 

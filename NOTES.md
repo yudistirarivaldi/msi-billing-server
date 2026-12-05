@@ -1,38 +1,33 @@
 # Catatan / TODO
 
-## Jangan lupa: bug restrict CUCM (belum diperbaiki, sengaja ditunda)
+## Alur kuota: Block / Unblock manual (sudah dikerjakan)
 
-File: `backend/services/cucmService.js`, method `restrictDevice`.
+Tidak ada lagi pemblokiran otomatis. Setelah impor CDR tidak ada pengecekan kuota. Dashboard
+menghitung dua daftar langsung dari data bulan ini (`GET /api/quota/overview`):
+- **Over quota**: pemakaian >= `monthly_quota`, belum diblok. Tombol **Block**.
+- **Blocked**: `is_restricted = true`. Tombol **Unblock**.
 
-Di body SOAP `updatePhone`, nama device ditulis hardcode:
+Block/Unblock memanggil `restrictDevice`/`unrestrictDevice` di CUCM, dan `is_restricted` hanya
+berubah kalau CUCM berhasil. Unblock bukan reset kuota: kalau user masih di atas kuota, ia muncul
+lagi di Over quota. Reset otomatis hanya cron tanggal 1 (membuka semua yang terblokir).
+Bug `UCSFRBARROWS` di `restrictDevice` sudah diperbaiki.
 
-```xml
-<name>UCSFRBARROWS</name>
-```
+**Belum pernah diuji ke CUCM sungguhan.** Tes memakai stub. Tombol Block/Unblock menolak dengan
+"CUCM is not configured" selama `CUCM_URL`, `CUCM_USER`, `CUCM_PASSWORD` belum terisi semua di
+`backend/.env`. Uji pertama pakai CUCM lab atau satu telepon uji.
 
-Seharusnya `<name>${deviceName}</name>` (seperti di `unrestrictDevice`).
-
-**Dampak sekarang:** setiap user yang melewati kuota akan memicu `updatePhone` ke
-telepon `UCSFRBARROWS` saja, bukan ke telepon user tersebut. Sebaliknya, `unrestrictDevice`
-memakai nama device yang benar, jadi restrict dan unrestrict tidak simetris.
-
-**Kenapa belum disentuh:** ini menulis langsung ke CUCM (`CUCM_URL` di `backend/.env`).
-Data di sana tidak boleh diubah sembarangan.
-
-**Hati-hati sebelum memperbaiki / mengetes:**
-- `evaluateUserQuotas()` dipanggil otomatis setiap selesai import CSV. Kalau ada user
-  dengan `monthly_quota > 0`, `device_name` terisi, dan biaya melewati kuota, request
-  ke CUCM ikut terkirim.
-- Uji pakai CUCM lab atau kosongkan `CUCM_URL`/`device_name` di data uji, jangan di server asli.
-- Setelah diperbaiki, cek juga `billingService.js` ~baris 232: restriction ditandai
-  `is_restricted = true` di DB walau panggilan ke CUCM gagal (komentar "for testing").
+**Catatan:**
+- `is_restricted = true` di database lama bisa menyesatkan: kode lama menandainya walau panggilan
+  ke CUCM gagal. Periksa daftar "Blocked" di dashboard dan Unblock yang tidak benar.
+- Belum ada role: semua user yang login bisa Block/Unblock.
+- Kuota mingguan belum ada (hanya `monthly_quota`).
+- Kuota yang dinaikkan tidak membuka blokir sendiri: pakai Unblock.
 
 ## Temuan lain yang belum dikerjakan
 
-- Fallback kredensial/secret di kode: password CUCM `123456`, `JWT_SECRET` default.
+- Fallback `JWT_SECRET` default masih ada di `authMiddleware` dan `authController`.
 - `/api/reports` dan `/api/master` sudah wajib login, tapi belum ada pembedaan role: semua user yang login bisa mengubah master data.
 - Pilihan tahun di filter periode (InvoiceEngine dan header) masih ditulis tetap 2025 dan 2026.
-- Kuota yang dinaikkan tidak otomatis membuka restriction (baru buka saat cron tanggal 1).
 - Importer: satu transaksi per file dan insert raw SQL dengan interpolasi string.
 - Tabel `users` berisi baris duplikat (`admin`, `user1` masing-masing 4x).
 - Warning Vue Router: `<router-view>` di dalam `<transition>` (frontend/src/App.vue).
