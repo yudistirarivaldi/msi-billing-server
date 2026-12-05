@@ -4,15 +4,14 @@ WORKDIR /app
 
 RUN apk update && apk add nano bash procps tzdata
 ENV TZ=Asia/Jakarta
+# Menimpa DB_HOST di .env (dotenv tidak menimpa env yang sudah ada): di server Postgres = container postgres-billing
+ENV DB_HOST=postgres-billing
 
 COPY package*.json ./
 
 RUN npm install
 
 COPY . .
-
-# Konfigurasi server ikut di image sebagai .env (dibaca dotenv). Isi dari backend/.env.docker, bukan .env laptop.
-RUN mv .env.docker .env
 
 EXPOSE 3000
 

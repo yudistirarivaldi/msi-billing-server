@@ -1,5 +1,5 @@
 # DEPLOY SERVER-BILLING (server 10.20.234.101)
-# Port host: API 8445, frontend 8446. Konfigurasi (.env) sudah ikut di dalam image, tidak ada yang diisi di server.
+# Port host: API 8445, frontend 6970. Konfigurasi (.env) sudah ikut di dalam image, tidak ada yang diisi di server.
 
 # ===== UPDATE (aplikasi sudah pernah jalan) =====
 # Laptop: ./build-all.sh 1.1 && scp server-billing-be.tar server-billing-fe.tar user@server:/tmp/
@@ -9,14 +9,14 @@
 #   docker rm -f server-billing-api server-billing-importer server-billing-fe
 #   docker run -d --name server-billing-api --restart unless-stopped --network billing-net -p 8445:3000 server-billing-be-dev:$V
 #   docker run -d --name server-billing-importer --restart unless-stopped --network billing-net -v /opt/billing/uploads:/app/uploads server-billing-be-dev:$V npm run start:importer
-#   docker run -d --name server-billing-fe --restart unless-stopped -p 8446:5173 server-billing-fe-dev:$V
+#   docker run -d --name server-billing-fe --restart unless-stopped -p 6970:5173 server-billing-fe-dev:$V
 # Kalau ada migrasi baru, jalankan langkah 5 dulu.
 # ================================================
 
 # DEPLOY PERTAMA (langkah 1-10)
 
 # 1. LAPTOP: siapkan config, build, kirim
-#    cp backend/.env.docker.example backend/.env.docker   (isi DB_PASSWORD = POSTGRES_PASSWORD di langkah 4, JWT_SECRET)
+#    backend/.env ikut masuk image: pastikan DB_PASSWORD = POSTGRES_PASSWORD (langkah 4), JWT_SECRET terisi, CUCM_URL kosong
 #    ./build-all.sh
 #    scp server-billing-be.tar server-billing-fe.tar postgres-billing.tar user@server:/tmp/
 
@@ -62,20 +62,20 @@ docker run --rm --network billing-net server-billing-be-dev:1.0 npx sequelize-cl
 docker run -d --name server-billing-api --restart unless-stopped --network billing-net \
   -p 8445:3000 server-billing-be-dev:1.0
 
-# 7. SERVER: importer CDR (jangan isi CUCM_URL di .env.docker sebelum bug restrictDevice di NOTES.md diperbaiki)
+# 7. SERVER: importer CDR (jangan isi CUCM_URL di backend/.env sebelum bug restrictDevice di NOTES.md diperbaiki)
 docker run -d --name server-billing-importer --restart unless-stopped --network billing-net \
   -v /opt/billing/uploads:/app/uploads server-billing-be-dev:1.0 npm run start:importer
 
 # 8. SERVER: frontend (VITE_API_URL sudah ada di image)
 docker run -d --name server-billing-fe --restart unless-stopped \
-  -p 8446:5173 server-billing-fe-dev:1.0
+  -p 6970:5173 server-billing-fe-dev:1.0
 
 # 9. CEK
 docker ps
 curl -s http://localhost:8445/                      # {"message":"Billing System API is running"}
 docker logs --tail 20 server-billing-api            # "Database connected successfully"
 docker logs --tail 20 server-billing-importer       # "CDR Importer Service is running"
-#   Buka http://10.20.234.101:8446 lalu login.
+#   Buka http://10.20.234.101:6970 lalu login.
 
 # 10. DATA AWAL (sekali, database baru). Jangan pakai db:seed:all, tiap seeder cukup sekali:
 docker exec server-billing-api npx sequelize-cli db:seed --seed 20260706000001-seed-kode-pps.js
@@ -86,4 +86,4 @@ docker exec server-billing-api npx sequelize-cli db:seed --seed 20260428135858-d
 
 # Data aman di volume pgdata-billing dan /opt/billing saat container diganti.
 # ROLLBACK: jalankan ulang dengan tag lama (jangan docker rmi image lama dulu).
-# FIREWALL: Docker melewati ufw untuk port yang dipublish (8445, 8446). SFTP pakai port 22 sshd host.
+# FIREWALL: Docker melewati ufw untuk port yang dipublish (8445, 6970). SFTP pakai port 22 sshd host.
