@@ -112,7 +112,8 @@
               <th class="p-5">Identity / Name</th>
               <th class="p-5 text-center">Activities</th>
               <th class="p-5">Usage Duration</th>
-              <th class="p-5 text-right pr-8">Total Cost</th>
+              <th class="p-5 text-right">Total Cost</th>
+              <th class="p-5 text-center pr-8 w-28">Invoice</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
@@ -138,12 +139,21 @@
               <td class="p-5">
                 <span class="card-value-sub text-xs font-bold text-slate-500 tabular-nums">{{ formatDuration(item.total_duration) }}</span>
               </td>
-              <td class="p-5 text-right pr-8 font-black text-[#D72821] tabular-nums text-base">
+              <td class="p-5 text-right font-black text-[#D72821] tabular-nums text-base">
                 Rp {{ parseFloat(item.total_cost).toLocaleString() }}
+              </td>
+              <td class="p-5 text-center pr-8">
+                <button
+                  @click="openDocument(item)"
+                  class="print-btn inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[#D72821]/30 text-[#D72821] text-[10px] font-black uppercase tracking-wider hover:bg-[#D72821] hover:text-white transition-all"
+                >
+                  <Printer class="w-3.5 h-3.5" />
+                  <span>Print</span>
+                </button>
               </td>
             </tr>
             <tr v-if="paginatedInvoice.length === 0">
-              <td colspan="5" class="p-12 text-center text-slate-500 text-xs italic">No invoice records found</td>
+              <td colspan="6" class="p-12 text-center text-slate-500 text-xs italic">No invoice records found</td>
             </tr>
           </tbody>
         </table>
@@ -183,14 +193,17 @@
         </div>
       </div>
     </div>
+
+    <InvoiceDocument :show="showDocument" :type="documentType" :id="documentId" @close="showDocument = false" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
-import { Receipt, Search, Download, Calendar, FileText, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { Receipt, Search, Download, Calendar, FileText, ChevronLeft, ChevronRight, Printer } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store } from '../../store/billingStore';
+import InvoiceDocument from './InvoiceDocument.vue';
 import './InvoiceEngine.css';
 
 const currentType = ref('user');
@@ -216,7 +229,23 @@ const fetchInvoice = async () => {
 
 const getName = (item) => {
   if (currentType.value === 'user') return item.user?.name || `Ext ${item.caller_extension}`;
-  return item.department || item.cost_center || 'Unassigned';
+  if (currentType.value === 'cost-center') return item.cost_center ? `${item.cost_center_code} - ${item.cost_center}` : 'Unassigned';
+  return item.department || 'Unassigned';
+};
+
+// id yang dipakai endpoint /reports/invoice-detail
+const getId = (item) => {
+  if (currentType.value === 'user') return item.user_id || `ext:${item.caller_extension}`;
+  return (currentType.value === 'dept' ? item.department_id : item.team_id) || 'unassigned';
+};
+
+const showDocument = ref(false);
+const documentType = ref('user');
+const documentId = ref('');
+const openDocument = (item) => {
+  documentType.value = currentType.value;
+  documentId.value = getId(item);
+  showDocument.value = true;
 };
 
 // Filtering Logic
@@ -251,18 +280,18 @@ const paginatedInvoice = computed(() => {
 const formatDuration = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
 
 const exportToCSV = () => {
-  const headers = ['#', 'Name', 'Total Calls', 'Total Duration', 'Total Cost'];
+  const headers = ['#', 'Name', 'Total Calls', 'Total Duration', 'Total Cost (Rp)'];
   const periodRow = ["", `"Period: ${store.startMonth}/${store.startYear} to ${store.endMonth}/${store.endYear}"`, "", "", ""].join(",");
   
   const csvRows = [
     periodRow,
     headers.join(","),
-    ...invoiceData.value.map((item, i) => [
+    ...filteredInvoice.value.map((item, i) => [
       i + 1,
       `"${getName(item).replace(/"/g, '""')}"`, 
       item.total_calls,
       `"${formatDuration(item.total_duration)}"`,
-      `"Rp ${Math.floor(parseFloat(item.total_cost)).toLocaleString('id-ID')}"`
+      Math.round(parseFloat(item.total_cost))
     ].join(","))
   ];
 

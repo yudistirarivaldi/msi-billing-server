@@ -23,7 +23,7 @@ html:not(.dark) .card-value {
 }
 
 /* Fix Switcher Hover in Light Mode */
-html:not(.dark) .invoice-view .glass button:not(.bg-\[\#D72821\]):hover {
+html:not(.dark) .invoice-view .glass button:not(.bg-\[\#D72821\]):not(.print-btn):hover {
     color: #D72821 !important;
 }
 

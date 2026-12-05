@@ -51,6 +51,7 @@ class ReportController {
             const report = await CallsProcessed.findAll({
                 attributes: [
                     'user_id',
+                    'caller_extension',
                     [fn('SUM', col('duration')), 'total_duration'],
                     [fn('SUM', col('cost')), 'total_cost'],
                     [fn('COUNT', col('callsprocessed.id')), 'total_calls']
@@ -61,10 +62,9 @@ class ReportController {
                     attributes: ['name', 'extension'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
                 }],
                 where: {
-                    normalized_time: { [Op.between]: [startDate, endDate] },
-                    user_id: { [Op.ne]: null }
+                    normalized_time: { [Op.between]: [startDate, endDate] }
                 },
-                group: ['user_id', 'user.id', 'user->team.id', 'user->team->department.id'],
+                group: ['user_id', 'caller_extension', 'user.id', 'user->team.id', 'user->team->department.id'],
                 order: [[fn('SUM', col('cost')), 'DESC']]
             });
 
@@ -88,6 +88,7 @@ class ReportController {
 
             const report = await CallsProcessed.findAll({
                 attributes: [
+                    [col('user->team->department.id'), 'department_id'],
                     [col('user->team->department.name'), 'department'],
                     [fn('SUM', col('duration')), 'total_duration'],
                     [fn('SUM', col('cost')), 'total_cost'],
@@ -102,7 +103,7 @@ class ReportController {
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] }
                 },
-                group: [col('user->team->department.name')],
+                group: [col('user->team->department.id'), col('user->team->department.name')],
                 order: [[fn('SUM', col('cost')), 'DESC']]
             });
 
@@ -126,7 +127,9 @@ class ReportController {
 
             const report = await CallsProcessed.findAll({
                 attributes: [
-                    [col('user.cost_center'), 'cost_center'],
+                    [col('user->team.id'), 'team_id'],
+                    [col('user->team.team_code'), 'cost_center_code'],
+                    [col('user->team.name'), 'cost_center'],
                     [fn('SUM', col('duration')), 'total_duration'],
                     [fn('SUM', col('cost')), 'total_cost'],
                     [fn('COUNT', col('callsprocessed.id')), 'total_calls']
@@ -134,17 +137,109 @@ class ReportController {
                 include: [{
                     model: MasterUsersExtension,
                     as: 'user',
-                    attributes: []
+                    attributes: [],
+                    include: [{ model: MasterTeam, as: 'team', attributes: [] }]
                 }],
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] }
                 },
-                group: [col('user.cost_center')],
+                group: [col('user->team.id'), col('user->team.team_code'), col('user->team.name')],
                 order: [[fn('SUM', col('cost')), 'DESC']]
             });
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
+            res.status(500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Detail satu invoice (untuk dicetak). type: user | dept | cost-center.
+    // id: uuid user/departemen/team, 'ext:<nomor>' untuk ekstensi yang belum terdaftar, 'unassigned' untuk dept/cost-center tanpa team.
+    getInvoiceDetail = async (req, res) => {
+        try {
+            const { type, id, startMonth, startYear, endMonth, endYear } = req.query;
+            if (!['user', 'dept', 'cost-center'].includes(type) || !id) {
+                return res.status(400).json({ success: false, message: 'type and id are required' });
+            }
+            const sMonth = startMonth || (new Date().getMonth() + 1);
+            const sYear = startYear || new Date().getFullYear();
+            const eMonth = endMonth || sMonth;
+            const eYear = endYear || sYear;
+            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
+
+            // Satu join user -> team cukup untuk semua filter ($user.team_id$, $user.team.department_id$)
+            const joinUser = {
+                model: MasterUsersExtension,
+                as: 'user',
+                attributes: [],
+                required: false,
+                include: [{ model: MasterTeam, as: 'team', attributes: [], required: false }]
+            };
+
+            let filter, entity;
+            if (type === 'user') {
+                if (id.startsWith('ext:')) {
+                    const ext = id.slice(4);
+                    filter = { user_id: null, caller_extension: ext };
+                    entity = { name: `Ext ${ext} (unregistered)`, extension: ext };
+                } else {
+                    const u = await MasterUsersExtension.findByPk(id, { include: [{ model: MasterTeam, as: 'team', include: [{ model: MasterDepartment, as: 'department' }] }] });
+                    if (!u) return res.status(404).json({ success: false, message: 'User not found' });
+                    filter = { user_id: id };
+                    entity = { name: u.name, code: u.extension, extension: u.extension, team: u.team?.name || null, department: u.team?.department?.name || null };
+                }
+            } else if (id === 'unassigned') {
+                filter = { [Op.or]: [{ user_id: null }, { '$user.team_id$': null }] };
+                entity = { name: type === 'dept' ? 'No Department' : 'No Cost Center' };
+            } else if (type === 'dept') {
+                const d = await MasterDepartment.findByPk(id);
+                if (!d) return res.status(404).json({ success: false, message: 'Department not found' });
+                filter = { '$user.team.department_id$': id };
+                entity = { name: d.name, code: d.department_code };
+            } else {
+                const t = await MasterTeam.findByPk(id, { include: [{ model: MasterDepartment, as: 'department' }] });
+                if (!t) return res.status(404).json({ success: false, message: 'Cost center not found' });
+                filter = { '$user.team_id$': id };
+                entity = { name: t.name, code: t.team_code, department: t.department?.name || null };
+            }
+
+            const where = { ...filter, normalized_time: { [Op.between]: [startDate, endDate] } };
+            const sums = [
+                [fn('COUNT', col('callsprocessed.id')), 'total_calls'],
+                [fn('SUM', col('duration')), 'total_duration'],
+                [fn('SUM', col('cost')), 'total_cost']
+            ];
+
+            const byType = await CallsProcessed.findAll({
+                attributes: ['call_type', ...sums],
+                include: [joinUser],
+                where, group: ['call_type'], order: [[fn('SUM', col('cost')), 'DESC']], raw: true
+            });
+
+            let lines = null, members = null;
+            if (type === 'user') {
+                lines = await CallsProcessed.findAll({
+                    attributes: ['normalized_time', 'destination_number', 'call_type', 'duration', 'cost'],
+                    where, order: [['normalized_time', 'ASC']], raw: true
+                });
+            } else {
+                members = await CallsProcessed.findAll({
+                    attributes: ['user_id', 'caller_extension', [col('user.name'), 'name'], ...sums],
+                    include: [joinUser],
+                    where, group: ['user_id', 'caller_extension', 'user.id'], order: [[fn('SUM', col('cost')), 'DESC']], raw: true
+                });
+            }
+
+            const totals = byType.reduce((t, r) => ({
+                calls: t.calls + parseInt(r.total_calls),
+                duration: t.duration + parseInt(r.total_duration || 0),
+                cost: t.cost + parseFloat(r.total_cost || 0)
+            }), { calls: 0, duration: 0, cost: 0 });
+
+            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals } });
+        } catch (error) {
+            log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }

@@ -6,6 +6,7 @@ const ReportController = require('../controllers/ReportController');
 router.get('/invoice-user', ReportController.getInvoicePerUser);
 router.get('/invoice-dept', ReportController.getInvoicePerDepartment);
 router.get('/invoice-cost-center', ReportController.getInvoicePerCostCenter);
+router.get('/invoice-detail', ReportController.getInvoiceDetail);
 
 // Route untuk Dashboard & Utilization
 router.get('/top-callers', ReportController.getTopCallers);

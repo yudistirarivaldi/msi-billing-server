@@ -1,0 +1,217 @@
+<template>
+  <Teleport to="body">
+    <div v-if="show" class="invoice-overlay fixed inset-0 z-[100] overflow-auto bg-slate-900/60 p-4 md:p-8">
+      <div class="no-print mx-auto mb-4 flex max-w-[210mm] items-center justify-between">
+        <button @click="$emit('close')" class="flex items-center gap-2 rounded-xl bg-white/90 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-700 hover:bg-white transition-all">
+          <X class="h-4 w-4" /> Close
+        </button>
+        <button @click="print" :disabled="!doc" class="flex items-center gap-2 rounded-xl bg-[#D72821] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-[#D72821]/30 hover:bg-[#b01e19] disabled:opacity-40 disabled:cursor-not-allowed transition-all">
+          <Printer class="h-4 w-4" /> Print / Save as PDF
+        </button>
+      </div>
+
+      <div id="invoice-print" class="invoice-paper mx-auto max-w-[210mm] bg-white p-[15mm] text-slate-900 shadow-2xl">
+        <div v-if="isLoading" class="py-24 text-center text-sm text-slate-500">Loading invoice...</div>
+        <div v-else-if="error" class="py-24 text-center text-sm text-red-600">{{ error }}</div>
+        <template v-else-if="doc">
+          <header class="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-5">
+            <div>
+              <h1 class="text-3xl font-black tracking-tight text-[#D72821]">INVOICE</h1>
+              <p class="mt-1 text-sm text-slate-600">Telephone Usage Charges</p>
+            </div>
+            <dl class="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-right text-xs">
+              <dt class="text-slate-500">Invoice No.</dt><dd class="font-bold tabular-nums">{{ invoiceNumber }}</dd>
+              <dt class="text-slate-500">Issue Date</dt><dd class="font-bold">{{ issueDate }}</dd>
+              <dt class="text-slate-500">Period</dt><dd class="font-bold">{{ periodLabel }}</dd>
+            </dl>
+          </header>
+
+          <section class="mt-6">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Billed to</p>
+            <p class="mt-1 text-lg font-black">{{ doc.entity.name }}</p>
+            <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs text-slate-700">
+              <template v-if="doc.type === 'user'">
+                <dt class="text-slate-500">Extension</dt><dd>{{ doc.entity.extension }}</dd>
+                <template v-if="doc.entity.team"><dt class="text-slate-500">Cost Center</dt><dd>{{ doc.entity.team }}</dd></template>
+                <template v-if="doc.entity.department"><dt class="text-slate-500">Department</dt><dd>{{ doc.entity.department }}</dd></template>
+              </template>
+              <template v-else>
+                <template v-if="doc.entity.code"><dt class="text-slate-500">Code</dt><dd>{{ doc.entity.code }}</dd></template>
+                <template v-if="doc.entity.department"><dt class="text-slate-500">Department</dt><dd>{{ doc.entity.department }}</dd></template>
+              </template>
+            </dl>
+          </section>
+
+          <section class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Summary by Call Type</h2>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2">Type</th>
+                  <th class="py-2 text-right">Calls</th>
+                  <th class="py-2 text-right">Duration (h:m:s)</th>
+                  <th class="py-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in doc.byType" :key="r.call_type" class="border-b border-slate-100">
+                  <td class="py-1.5">{{ r.call_type }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ r.total_calls }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ formatDuration(r.total_duration) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(r.total_cost) }}</td>
+                </tr>
+                <tr v-if="doc.byType.length === 0">
+                  <td colspan="4" class="py-4 text-center italic text-slate-500">No calls in this period</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="border-t-2 border-slate-900 font-black">
+                  <td class="py-2">Total Due</td>
+                  <td class="py-2 text-right tabular-nums">{{ doc.totals.calls }}</td>
+                  <td class="py-2 text-right tabular-nums">{{ formatDuration(doc.totals.duration) }}</td>
+                  <td class="py-2 text-right text-base tabular-nums text-[#D72821]">{{ rupiah(doc.totals.cost) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+
+          <section v-if="doc.lines" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Call Details</h2>
+            <table class="w-full text-[11px]">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2 w-8">#</th>
+                  <th class="py-2">Date &amp; Time</th>
+                  <th class="py-2">Destination</th>
+                  <th class="py-2">Type</th>
+                  <th class="py-2 text-right">Duration (h:m:s)</th>
+                  <th class="py-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(l, i) in doc.lines" :key="i" class="border-b border-slate-100">
+                  <td class="py-1 tabular-nums text-slate-500">{{ i + 1 }}</td>
+                  <td class="py-1 tabular-nums">{{ formatDateTime(l.normalized_time) }}</td>
+                  <td class="py-1 tabular-nums">{{ l.destination_number }}</td>
+                  <td class="py-1">{{ l.call_type }}</td>
+                  <td class="py-1 text-right tabular-nums">{{ formatDuration(l.duration) }}</td>
+                  <td class="py-1 text-right tabular-nums">{{ rupiah(l.cost) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section v-else-if="doc.members" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Details by User</h2>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2 w-8">#</th>
+                  <th class="py-2">Name</th>
+                  <th class="py-2">Extension</th>
+                  <th class="py-2 text-right">Calls</th>
+                  <th class="py-2 text-right">Duration (h:m:s)</th>
+                  <th class="py-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(m, i) in doc.members" :key="i" class="border-b border-slate-100">
+                  <td class="py-1.5 tabular-nums text-slate-500">{{ i + 1 }}</td>
+                  <td class="py-1.5">{{ m.name || 'Unregistered' }}</td>
+                  <td class="py-1.5 tabular-nums">{{ m.caller_extension }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ m.total_calls }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ formatDuration(m.total_duration) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(m.total_cost) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <footer class="mt-10 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
+            This document was generated automatically by the billing system on {{ issueDate }}. Charges are calculated from Cisco CUCM CDR records using the applicable tariffs.
+          </footer>
+        </template>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<script setup>
+import { ref, computed, watch } from 'vue';
+import { X, Printer } from 'lucide-vue-next';
+import axios from '../../utils/axios';
+import { store } from '../../store/billingStore';
+
+const props = defineProps({
+  show: { type: Boolean, default: false },
+  type: { type: String, default: 'user' },
+  id: { type: String, default: '' }
+});
+defineEmits(['close']);
+
+const doc = ref(null);
+const isLoading = ref(false);
+const error = ref('');
+
+const fetchDetail = async () => {
+  doc.value = null;
+  error.value = '';
+  isLoading.value = true;
+  try {
+    const res = await axios.get('/reports/invoice-detail', {
+      params: { type: props.type, id: props.id, startMonth: store.startMonth, startYear: store.startYear, endMonth: store.endMonth, endYear: store.endYear }
+    });
+    doc.value = res.data.data;
+  } catch (err) {
+    error.value = err.response?.data?.message || 'Failed to load invoice';
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+watch(() => props.show, (v) => { if (v) fetchDetail(); });
+
+const pad = (n) => String(n).padStart(2, '0');
+const typeCode = { user: 'U', dept: 'D', 'cost-center': 'CC' };
+
+// Belum ada tabel invoice: nomor dibentuk dari jenis, periode, dan kode penerima sehingga selalu sama untuk periode yang sama.
+const invoiceNumber = computed(() => {
+  if (!doc.value) return '';
+  const code = doc.value.entity.code || doc.value.entity.extension || 'NA';
+  return `INV/${typeCode[doc.value.type]}/${store.startYear}${pad(store.startMonth)}-${store.endYear}${pad(store.endMonth)}/${code}`;
+});
+
+const issueDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+
+const periodLabel = computed(() => {
+  const fmt = (m, y) => new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const a = fmt(store.startMonth, store.startYear);
+  const b = fmt(store.endMonth, store.endYear);
+  return a === b ? a : `${a} - ${b}`;
+});
+
+const rupiah = (n) => `Rp ${parseFloat(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const formatDuration = (sec) => {
+  const s = parseInt(sec) || 0;
+  return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+};
+const formatDateTime = (iso) => iso
+  ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : '-';
+
+const print = () => window.print();
+</script>
+
+<style>
+@page { size: A4; margin: 12mm; }
+
+@media print {
+  /* Sembunyikan seluruh aplikasi; invoice di-teleport ke body sehingga tetap tercetak tanpa halaman kosong. */
+  #app, .no-print { display: none !important; }
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  .invoice-overlay { position: static !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }
+  .invoice-paper { max-width: none !important; padding: 0 !important; box-shadow: none !important; }
+  .invoice-paper thead { display: table-header-group; }
+  .invoice-paper tr, .invoice-paper section > h2 { break-inside: avoid; }
+}
+</style>
