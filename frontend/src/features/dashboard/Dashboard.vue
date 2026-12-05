@@ -29,7 +29,10 @@
         <div class="mb-10">
           <h4 class="text-xl font-black text-[#D72821] tracking-tight">Call volume trends for the last 7 days</h4>
         </div>
-        <div class="flex-1 flex items-end justify-between gap-4 px-4 mb-4">
+        <div v-if="utilization.length === 0" class="flex-1 flex items-center justify-center text-slate-500 italic text-xs">
+          No calls in the selected period
+        </div>
+        <div v-else class="flex-1 flex items-end justify-between gap-4 px-4 mb-4">
           <div v-for="(d, i) in utilization" :key="i" class="flex-1 group h-full flex flex-col justify-end">
             <div class="relative w-full flex flex-col justify-end animate-fade-in" :style="{ height: `${(d.total_calls / maxCalls) * 100}%` }">
               <div class="absolute -top-8 left-1/2 -translate-x-1/2 bg-[#D72821] text-white text-[10px] px-2.5 py-1 rounded-lg font-black tracking-tight shadow-lg whitespace-nowrap border border-white/10 transition-all duration-300 group-hover:scale-110 z-10">
@@ -238,7 +241,10 @@
         <div class="mb-8">
           <h4 class="text-xl font-black text-[#D72821] tracking-tight">Highest usage this month</h4>
         </div>
-        <div class="space-y-4">
+        <div v-if="topCallers.length === 0" class="py-12 text-center text-slate-500 italic text-xs">
+          No usage in the selected period
+        </div>
+        <div v-else class="space-y-4">
           <!-- Setiap baris top spender dapat diklik untuk memunculkan modal rincian panggilan -->
           <div v-for="(caller, i) in topCallers" :key="i" 
             @click="openSpenderModal(caller)"
