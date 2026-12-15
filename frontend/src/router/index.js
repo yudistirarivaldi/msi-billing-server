@@ -12,6 +12,7 @@ import MasterDepartments from '../features/master/MasterDepartments.vue';
 import MasterTeams from '../features/master/MasterTeams.vue';
 import MasterCallTypes from '../features/master/MasterCallTypes.vue';
 import DepartmentProfiles from '../features/master/DepartmentProfiles.vue';
+import Accounts from '../features/master/Accounts.vue';
 
 const routes = [
   {
@@ -84,6 +85,12 @@ const routes = [
     path: '/master-call-types',
     name: 'MasterCallTypes',
     component: MasterCallTypes,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/accounts',
+    name: 'Accounts',
+    component: Accounts,
     meta: { requiresAuth: true }
   }
 ];

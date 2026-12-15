@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const MasterDataController = require('../controllers/MasterDataController');
 const DepartmentProfileController = require('../controllers/DepartmentProfileController');
+const AccountController = require('../controllers/AccountController');
 
 // --- Master Tariff Routes ---
 router.get('/tariffs', MasterDataController.getTariffs);
@@ -44,5 +45,11 @@ router.get('/teams', MasterDataController.getTeams);
 router.post('/teams', MasterDataController.createTeam);
 router.put('/teams/:id', MasterDataController.updateTeam);
 router.delete('/teams/:id', MasterDataController.deleteTeam);
+
+// --- Login Accounts ---
+router.get('/accounts', AccountController.getAccounts);
+router.post('/accounts', AccountController.createAccount);
+router.put('/accounts/:id', AccountController.updateAccount);
+router.delete('/accounts/:id', AccountController.deleteAccount);
 
 module.exports = router;
