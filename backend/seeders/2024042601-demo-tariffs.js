@@ -1,81 +1,27 @@
 'use strict';
 
-module.exports = {
-  up: async (queryInterface, Sequelize) => {
-    return queryInterface.bulkInsert('master_tariffs', [
-      // INTERNAL EXTENSION (7 Digit - Sesuai range di CSV seperti kepala 1, 2, 6)
-      {
-        prefix: '1',
-        description: 'Internal Extension Range 1xxxxxx (Wisma Asia / Menara BCA)',
-        rate_per_second: 0.0000,
-        call_type: 'Internal',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      {
-        prefix: '2',
-        description: 'Internal Extension Range 2xxxxxx (Branch/Cabang)',
-        rate_per_second: 0.0000,
-        call_type: 'Internal',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      {
-        prefix: '6',
-        description: 'Internal Extension Range 6xxxxxx (Cisco-Avaya Integration)',
-        rate_per_second: 0.0000,
-        call_type: 'Internal',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      
-      // NATIONAL / MOBILE (Harus pakai prefix akses keluar '9' di depannya)
-      {
-        prefix: '90', // Fallback Akses Keluar 9 + Area Code Lainnya
-        description: 'National General (PSTN/Toll Free) via Outbound Trunk',
-        rate_per_second: Math.floor(Math.random() * 10) + 5, // Random 5-15
-        call_type: 'National',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      {
-        prefix: '908', // Kombinasi Akses Keluar 9 + Prefix HP 08
-        description: 'National Mobile via Outbound Trunk (Telkomsel, XL, Indosat)',
-        rate_per_second: Math.floor(Math.random() * 20) + 10, // Random 10-30
-        call_type: 'National',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      {
-        prefix: '9021', // Akses Keluar 9 + Kode Area Jakarta 021
-        description: 'Landline Jakarta via Outbound Trunk',
-        rate_per_second: Math.floor(Math.random() * 10) + 5, // Random 5-15
-        call_type: 'National',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
+// Tarif tetap (sama dengan data lokal), aman dijalankan ulang.
+// Nomor keluar memakai akses keluar '9' di depan.
+const TARIFFS = [
+  ['1', 'Internal Extension Range 1xxxxxx (Wisma Asia / Menara BCA)', 0, 'Internal'],
+  ['2', 'Internal Extension Range 2xxxxxx (Branch/Cabang)', 0, 'Internal'],
+  ['6', 'Internal Extension Range 6xxxxxx (Cisco-Avaya Integration)', 0, 'Internal'],
+  ['90', 'National General (PSTN/Toll Free) via Outbound Trunk', 5, 'National'],
+  ['908', 'National Mobile via Outbound Trunk (Telkomsel, XL, Indosat)', 10, 'National'],
+  ['9021', 'Landline Jakarta via Outbound Trunk', 5, 'National'],
+  ['900', 'International SLI via Outbound Trunk', 100, 'International'],
+  ['9+', 'International General via Outbound Trunk (+)', 150, 'International']
+];
 
-      // INTERNATIONAL (Akses Keluar 9 + SLI 00x atau +)
-      {
-        prefix: '900', // Akses Keluar 9 + International Prefix 00
-        description: 'International SLI via Outbound Trunk',
-        rate_per_second: Math.floor(Math.random() * 100) + 50, // Random 50-150
-        call_type: 'International',
-        created_at: new Date(),
-        updated_at: new Date()
-      },
-      {
-        prefix: '9+', // Akses Keluar 9 + Format Global +
-        description: 'International General via Outbound Trunk (+)',
-        rate_per_second: Math.floor(Math.random() * 150) + 100, // Random 100-250
-        call_type: 'International',
-        created_at: new Date(),
-        updated_at: new Date()
-      }
-    ], {});
+module.exports = {
+  up: async (queryInterface) => {
+    await queryInterface.bulkDelete('master_tariffs', { prefix: TARIFFS.map(t => t[0]) }, {});
+    return queryInterface.bulkInsert('master_tariffs', TARIFFS.map(([prefix, description, rate_per_second, call_type]) => ({
+      prefix, description, rate_per_second, call_type, created_at: new Date(), updated_at: new Date()
+    })), {});
   },
 
-  down: async (queryInterface, Sequelize) => {
-    return queryInterface.bulkDelete('master_tariffs', null, {});
+  down: async (queryInterface) => {
+    return queryInterface.bulkDelete('master_tariffs', { prefix: TARIFFS.map(t => t[0]) }, {});
   }
 };

@@ -1,82 +1,40 @@
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 
+// Daftar awal departemen dan team. Ganti lewat menu Departments dan Teams sesuai organisasi.
+const DATA = [
+  ['MKT', 'Marketing', [['MKT-DIG', 'Digital Marketing'], ['MKT-BRC', 'Brand & Communication']]],
+  ['HR', 'HR', [['HR-REC', 'Recruitment'], ['HR-PAY', 'Payroll & Benefits']]],
+  ['OPS', 'Operation', [['OPS-PRD', 'Production'], ['OPS-LOG', 'Logistics']]],
+  ['FIN', 'Finance', [['FIN-ACC', 'Accounting'], ['FIN-TRS', 'Treasury']]],
+  ['IT', 'IT', [['IT-INF', 'Infrastructure'], ['IT-APP', 'Application Support']]],
+  ['CS', 'Customer Service', [['CS-CC', 'Contact Center'], ['CS-CRE', 'Customer Care']]],
+  ['SAL', 'Sales', [['SAL-RET', 'Retail Sales'], ['SAL-KEY', 'Key Account']]],
+  ['PRC', 'Procurement', [['PRC-PUR', 'Purchasing'], ['PRC-VEN', 'Vendor Management']]]
+];
+
 module.exports = {
-  up: async (queryInterface, Sequelize) => {
-    const rawDataPath = path.join(__dirname, '../kode_pp_billing.json');
-    const rawData = JSON.parse(fs.readFileSync(rawDataPath, 'utf-8'));
+  up: async (queryInterface) => {
+    const now = new Date();
+    const departments = [];
+    const teams = [];
 
-    const departmentsToInsert = [];
-    const teamsToInsert = [];
-    
-    let currentDeptId = null;
-    let teamsCountInCurrentDept = 0;
-
-    for (const item of rawData) {
-      const parts = item.kode_parts.map(Number);
-      
-      const hasDiv = parts[2] > 0;
-      const hasDept = parts[3] > 0;
-      
-      const nonZeroCount = parts.filter(p => p !== 0).length;
-      
-      let level = 1;
-      if (nonZeroCount === 1 && hasDiv) {
-        level = 1;
-      } else if (nonZeroCount === 2 && hasDiv && hasDept) {
-        level = 2;
-      } else if (nonZeroCount > 2) {
-        level = 3;
-      }
-
+    for (const [code, name, deptTeams] of DATA) {
       const id = uuidv4();
-
-      if (level === 1 || level === 2) {
-        // Treat as Department
-        currentDeptId = id;
-        teamsCountInCurrentDept = 0;
-        
-        departmentsToInsert.push({
-          id: id,
-          department_code: item.kode_full,
-          name: item.nama_unit,
-          
-          created_at: new Date(),
-          updated_at: new Date()
-        });
-      } else if (level === 3) {
-        // Treat as Team
-        if (teamsCountInCurrentDept >= 3 || !currentDeptId) {
-          continue; // max 3 teams per dept for dummy data, or skip if no parent
-        }
-        
-        teamsToInsert.push({
-          id: id,
-          team_code: item.kode_full,
-          name: item.nama_unit,
-          department_id: currentDeptId,
-                    created_at: new Date(),
-          updated_at: new Date()
-        });
-        teamsCountInCurrentDept++;
+      departments.push({ id, department_code: code, name, created_at: now, updated_at: now });
+      for (const [teamCode, teamName] of deptTeams) {
+        teams.push({ id: uuidv4(), team_code: teamCode, name: teamName, department_id: id, created_at: now, updated_at: now });
       }
     }
 
     await queryInterface.bulkDelete('master_teams', null, {});
     await queryInterface.bulkDelete('master_departments', null, {});
-    
-    if (departmentsToInsert.length > 0) {
-        await queryInterface.bulkInsert('master_departments', departmentsToInsert, {});
-    }
-    if (teamsToInsert.length > 0) {
-        await queryInterface.bulkInsert('master_teams', teamsToInsert, {});
-    }
+    await queryInterface.bulkInsert('master_departments', departments, {});
+    await queryInterface.bulkInsert('master_teams', teams, {});
   },
 
-  down: async (queryInterface, Sequelize) => {
+  down: async (queryInterface) => {
     await queryInterface.bulkDelete('master_teams', null, {});
     await queryInterface.bulkDelete('master_departments', null, {});
   }

@@ -8,7 +8,7 @@
 #   docker load -i /tmp/server-billing-be.tar && docker load -i /tmp/server-billing-fe.tar
 #   docker rm -f server-billing-api server-billing-importer server-billing-fe
 #   docker run -d --name server-billing-api --restart unless-stopped --network billing-net -p 8445:3000 server-billing-be-dev:$V
-#   docker run -d --name server-billing-importer --restart unless-stopped --network billing-net -v /opt/billing/uploads:/app/uploads -v /data/cucm2/upload:/app/uploads/cdr/incoming server-billing-be-dev:$V npm run start:importer
+#   docker run -d --name server-billing-importer --restart unless-stopped --network billing-net -v /opt/billing/uploads:/app/uploads -v /home/sftpuser/sftpfiles:/app/uploads/cdr/incoming server-billing-be-dev:$V npm run start:importer
 #   docker run -d --name server-billing-fe --restart unless-stopped -p 6970:5173 server-billing-fe-dev:$V
 # Kalau ada migrasi baru, jalankan langkah 5 dulu.
 # ================================================
@@ -85,10 +85,10 @@ docker run -d --name server-billing-api --restart unless-stopped --network billi
   -p 8445:3000 server-billing-be-dev:1.0
 
 # 7. SERVER: importer CDR (CUCM_URL di backend/.env tetap kosong sampai Block/Unblock sudah diuji di CUCM lab, lihat NOTES.md)
-#    Mount kedua menggantikan folder incoming dengan /data/cucm2/upload tempat CUCM menulis. success_import dan failed_import tetap di /opt/billing/uploads/cdr.
+#    Mount kedua menggantikan folder incoming dengan /home/sftpuser/sftpfiles tempat CUCM menulis. success_import dan failed_import tetap di /opt/billing/uploads/cdr.
 docker run -d --name server-billing-importer --restart unless-stopped --network billing-net \
   -v /opt/billing/uploads:/app/uploads \
-  -v /data/cucm2/upload:/app/uploads/cdr/incoming \
+  -v /home/sftpuser/sftpfiles:/app/uploads/cdr/incoming \
   server-billing-be-dev:1.0 npm run start:importer
 
 # 8. SERVER: frontend (VITE_API_URL sudah ada di image)
@@ -105,6 +105,10 @@ docker logs --tail 20 server-billing-importer       # "CDR Importer Service is r
 # 10. DATA AWAL (sekali, database baru). Jangan pakai db:seed:all, tiap seeder cukup sekali:
 docker exec server-billing-api npx sequelize-cli db:seed --seed 20260706000001-seed-kode-pps.js
 docker exec server-billing-api npx sequelize-cli db:seed --seed 20260428135858-demo-users.js
+#   Opsional, data demo (tarif, rule akses keluar '9', 66 user dummy). Urutan penting: kode-pps dulu, user terakhir.
+docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042601-demo-tariffs.js
+docker exec server-billing-api npx sequelize-cli db:seed --seed 20261215000001-seed-call-type-rules.js
+docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042602-demo-users.js
 #   Seeder user menanam admin/admin123 dan user1/user123: ganti sebelum server dibuka ke jaringan.
 #   HASH=$(docker exec server-billing-api node -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" '<password-baru>')
 #   docker exec postgres-billing psql -U postgres -d billing_server -c "UPDATE users SET password='$HASH' WHERE username='admin'; DELETE FROM users WHERE username='user1';"
