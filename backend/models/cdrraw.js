@@ -22,7 +22,6 @@ module.exports = (sequelize, DataTypes) => {
     globalCallId: {
       type: DataTypes.STRING(100),
       allowNull: true,
-      unique: true,
       validate: {
         len: [0, 100]
       }
@@ -550,7 +549,6 @@ module.exports = (sequelize, DataTypes) => {
     underscored: true,
     indexes: [
       {
-        unique: true,
         fields: ['globalCallId']
       },
       {
@@ -587,6 +585,7 @@ module.exports = (sequelize, DataTypes) => {
         fields: ['duration']
       },
       {
+        unique: true,
         fields: ['pkid']
       }
     ]

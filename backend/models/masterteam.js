@@ -23,11 +23,6 @@ module.exports = (sequelize, DataTypes) => {
       primaryKey: true,
       allowNull: false
     },
-    team_code: {
-      type: DataTypes.STRING(100),
-      allowNull: false,
-      unique: true
-    },
     name: {
       type: DataTypes.STRING(255),
       allowNull: false

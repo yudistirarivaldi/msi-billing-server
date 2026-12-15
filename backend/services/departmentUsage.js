@@ -8,7 +8,7 @@ const monthRange = (month, year) => ({
   end: new Date(year, month, 0, 23, 59, 59)
 });
 
-// Departemen sebuah panggilan: dari PIN bila ada, kalau tidak dari team pemakai extension. department_id kosong = tidak terpetakan.
+// Departemen sebuah panggilan: dari PIN bila ada, kalau tidak dari team user. department_id kosong = tidak terpetakan.
 const usageByDepartment = (start, end) => db.sequelize.query(
   `SELECT COALESCE(c.department_id, t.department_id) AS department_id,
           SUM(c.duration) AS total_duration,

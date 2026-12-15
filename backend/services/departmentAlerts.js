@@ -38,7 +38,7 @@ async function checkDepartments(onlyId) {
       text: [
         `Halo ${d.pic_name || 'PIC'},`,
         '',
-        `Sisa jatah telepon departemen ${d.name} (${d.department_code}) bulan ${period} sudah mencapai batas peringatan.`,
+        `Sisa jatah telepon departemen ${d.name} bulan ${period} sudah mencapai batas peringatan.`,
         `Jatah bulanan : ${rupiah(budget)}`,
         `Terpakai      : ${rupiah(used)}`,
         `Sisa          : ${rupiah(remaining)}`,
@@ -49,7 +49,7 @@ async function checkDepartments(onlyId) {
     });
     if (sent) {
       await d.update({ alert_sent_period: period });
-      log.info(`Threshold email sent for department ${d.department_code} to ${d.pic_email}`);
+      log.info(`Threshold email sent for department ${d.name} to ${d.pic_email}`);
     }
   }
 }

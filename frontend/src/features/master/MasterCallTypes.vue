@@ -19,7 +19,7 @@
     <div class="glass rounded-[3rem] overflow-hidden flex flex-col border border-slate-200 dark:border-white/10">
       <div class="p-8 border-b border-slate-200 dark:border-white/5">
         <h4 class="text-xl font-black text-[#D72821] tracking-tight">Call Types Overview</h4>
-        <p class="mt-1 text-xs text-slate-500">Each imported call gets the type of the first rule it matches. Rules are checked in a fixed order: partition, then short numbers, then number prefixes (longer prefixes first, so 00 is checked before 0), then everything else. Built-in types keep their names; their rules, billing and status can be changed.</p>
+        <p class="mt-1 text-xs text-slate-500">Each imported call gets its type from the CDR field authorizationLevel (0 Internal, 5 Local, 10 Mobile Phone, 12 SLJJ, 15 SLI). Scope groups them as Internal, National (5, 10, 12) or International (15). A level with no type is counted as Internal. Built-in types keep their names; their levels, rate and status can be changed.</p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
@@ -27,9 +27,10 @@
             <tr>
               <th class="p-4 pl-8 w-12">#</th>
               <th class="p-4 w-64">Name</th>
+              <th class="p-4">Scope</th>
               <th class="p-4">Description</th>
               <th class="p-4">Matches when</th>
-              <th class="p-4 text-center">Billing</th>
+              <th class="p-4 text-right">Rate / second</th>
               <th class="p-4 text-center">Status</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
@@ -41,6 +42,7 @@
                 <span class="text-sm font-black text-[#D72821]">{{ type.name }}</span>
                 <span v-if="type.is_system" class="ml-2 px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10">Built-in</span>
               </td>
+              <td class="p-4"><span :class="['px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border whitespace-nowrap', scopeClass[type.scope]]">{{ type.scope }}</span></td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">{{ type.description }}</td>
               <td class="p-4">
                 <p v-if="type.rules.length === 0" class="text-xs text-slate-500">No rules, never assigned automatically</p>
@@ -48,9 +50,7 @@
                   <span>{{ line.text }}</span>
                 </p>
               </td>
-              <td class="p-4 text-center">
-                <span :class="badgeClass(type.is_billable)">{{ type.is_billable ? 'Billed' : 'Free' }}</span>
-              </td>
+              <td class="p-4 text-right text-xs font-bold tabular-nums whitespace-nowrap">{{ Number(type.rate_per_second) > 0 ? `Rp ${Number(type.rate_per_second).toLocaleString('en-US', { maximumFractionDigits: 4 })}` : 'Free' }}</td>
               <td class="p-4 text-center">
                 <span :class="badgeClass(type.is_active)">{{ type.is_active ? 'Active' : 'Inactive' }}</span>
               </td>
@@ -64,7 +64,7 @@
               </td>
             </tr>
             <tr v-if="callTypes.length === 0">
-              <td colspan="7" class="p-8 text-center text-slate-500">No call types found.</td>
+              <td colspan="8" class="p-8 text-center text-slate-500">No call types found.</td>
             </tr>
           </tbody>
         </table>
@@ -90,27 +90,30 @@
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Description</label>
             <input v-model="form.description" type="text" maxlength="255" class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
           </div>
-          <label class="modal-label flex items-start gap-3 text-sm text-slate-300 cursor-pointer">
-            <input v-model="form.is_billable" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#D72821]">
-            <span><span class="font-bold">Billed</span><br><span class="text-xs text-slate-500">Calls of this type are charged by the tariff. Unchecked, they always cost 0.</span></span>
-          </label>
+          <div>
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="ct-scope">Scope</label>
+            <BaseSelect id="ct-scope" v-model="form.scope" :options="scopes" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="ct-rate">Rate per second (Rp)</label>
+            <input id="ct-rate" v-model="form.rate_per_second" type="number" min="0" step="any" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+            <p class="mt-1.5 text-[11px] text-slate-500">Cost of a call = duration in seconds x this rate. 0 means free. A department can override it in Dept Profiles.</p>
+          </div>
           <label class="modal-label flex items-start gap-3 text-sm text-slate-300 cursor-pointer">
             <input v-model="form.is_active" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#D72821]">
-            <span><span class="font-bold">Active</span><br><span class="text-xs text-slate-500">Offered when creating tariffs. Existing tariffs and calls are not affected.</span></span>
+            <span><span class="font-bold">Active</span><br><span class="text-xs text-slate-500">Inactive types are hidden from Dept Profiles. Existing calls are not affected.</span></span>
           </label>
           <div>
             <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest">Classification rules</label>
-              <button type="button" @click="addRule" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">Add rule</button>
+              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest">Authorization levels</label>
+              <button type="button" @click="addRule" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">Add level</button>
             </div>
-            <p class="mb-3 text-[11px] text-slate-500">A call gets this type when one of these rules matches. The name in brackets is the CDR field the rule reads. The number is checked as it appears in the CDR, so include any dialing prefix (e.g. 9) in the rule.</p>
-            <div v-if="form.rules.length === 0" class="text-xs text-slate-500">No rules: calls will never be assigned this type automatically.</div>
-            <div v-for="(rule, i) in form.rules" :key="i" class="flex flex-wrap items-center gap-2 mb-3">
-              <BaseSelect v-model="rule.match_type" :options="matchTypes" class="w-full md:w-[26rem] md:shrink-0" aria-label="Rule type" />
-              <input v-model="rule.value" type="text" maxlength="100" :disabled="!needsValue(rule)" :required="needsValue(rule)"
-                     :placeholder="valueHint(rule)" aria-label="Rule value"
-                     class="modal-input flex-1 min-w-0 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-40">
-              <button type="button" @click="form.rules.splice(i, 1)" class="p-2 rounded-xl bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all" title="Remove rule">
+            <p class="mb-3 text-[11px] text-slate-500">A call gets this type when its CDR field authorizationLevel equals one of these levels (0-255). A level with no rule is counted as Internal.</p>
+            <div v-if="form.rules.length === 0" class="text-xs text-slate-500">No levels: calls will never be assigned this type.</div>
+            <div v-for="(rule, i) in form.rules" :key="i" class="flex items-center gap-2 mb-3">
+              <input v-model="rule.value" type="number" min="0" max="255" step="1" required placeholder="e.g. 10" aria-label="Authorization level"
+                     class="modal-input flex-1 min-w-0 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+              <button type="button" @click="form.rules.splice(i, 1)" class="p-2 rounded-xl bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all" title="Remove level">
                 <Trash2 class="w-4 h-4" />
               </button>
             </div>
@@ -145,22 +148,21 @@ import BaseSelect from '../../components/BaseSelect.vue';
 const apiBase = '/master/call-types';
 const callTypes = ref([]);
 const showModal = ref(false);
-const matchTypes = [
-  { value: 'partition_contains', label: 'Partition contains (finalCalledPartyNumberPartition)', hint: 'e.g. _ext_pt' },
-  { value: 'number_prefix', label: 'Number starts with (finalCalledPartyNumber)', hint: 'e.g. 00 or +' },
-  { value: 'max_digits', label: 'Number up to N digits (finalCalledPartyNumber)', hint: 'e.g. 5' },
-  { value: 'fallback', label: 'Everything else' }
-];
-const needsValue = (rule) => !['fallback'].includes(rule.match_type);
-const valueHint = (rule) => matchTypes.find(m => m.value === rule.match_type)?.hint || '';
-const emptyForm = () => ({ id: null, name: '', description: '', is_billable: true, is_active: true, is_system: false, rules: [] });
+const emptyForm = () => ({ id: null, name: '', description: '', scope: 'National', rate_per_second: 0, is_active: true, is_system: false, rules: [] });
 const form = ref(emptyForm());
-const addRule = () => form.value.rules.push({ match_type: 'number_prefix', value: '' });
+const scopes = ['Internal', 'National', 'International'].map(v => ({ value: v, label: v }));
+const addRule = () => form.value.rules.push({ value: '' });
 
 const notification = ref(null);
 const showNotification = (message, type = 'success') => {
   notification.value = { message, type };
   setTimeout(() => { notification.value = null; }, 3000);
+};
+
+const scopeClass = {
+  Internal: 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10',
+  National: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+  International: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
 };
 
 const badgeClass = (on) => [
@@ -186,13 +188,13 @@ const openModal = (type = null) => {
 
 const saveCallType = async () => {
   try {
-    const { id, name, description, is_billable, is_active } = form.value;
-    const rules = form.value.rules.map(({ match_type, value }) => ({ match_type, value: needsValue({ match_type }) ? value : null }));
+    const { id, name, description, scope, rate_per_second, is_active } = form.value;
+    const rules = form.value.rules.map(({ value }) => ({ value: String(value) }));
     if (id) {
-      await axios.put(`${apiBase}/${id}`, { name, description, is_billable, is_active, rules });
+      await axios.put(`${apiBase}/${id}`, { name, description, scope, rate_per_second, is_active, rules });
       showNotification('Call type successfully updated!');
     } else {
-      await axios.post(apiBase, { name, description, is_billable, is_active, rules });
+      await axios.post(apiBase, { name, description, scope, rate_per_second, is_active, rules });
       showNotification('Call type successfully created!');
     }
     showModal.value = false;
@@ -229,26 +231,10 @@ const executeDelete = async () => {
   }
 };
 
-// Satu baris per jenis; beberapa nilai pada jenis yang sama digabung dengan "or"
-const describeRule = ({ match_type, values }) => {
-  const list = values.join(' or ');
-  switch (match_type) {
-    case 'partition_contains': return `Partition (finalCalledPartyNumberPartition) contains ${list}`;
-    case 'number_prefix': return `Number (finalCalledPartyNumber) starts with ${list}`;
-    case 'max_digits': return `Number (finalCalledPartyNumber) up to ${list} digits`;
-    default: return 'Everything else';
-  }
-};
-const ruleLines = (rules) => {
-  const groups = [];
-  for (const r of rules) {
-    const key = r.match_type;
-    let g = groups.find(x => x.key === key);
-    if (!g) groups.push(g = { key, match_type: r.match_type, values: [] });
-    if (r.value) g.values.push(r.value);
-  }
-  return groups.map(g => ({ key: g.key, text: describeRule(g) }));
-};
+// Semua level satu tipe digabung dalam satu baris
+const ruleLines = (rules) => (rules.length
+  ? [{ key: 'level', text: `Authorization level (authorizationLevel) is ${rules.map(r => r.value).join(' or ')}` }]
+  : []);
 
 onMounted(fetchCallTypes);
 </script>

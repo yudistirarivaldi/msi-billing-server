@@ -33,7 +33,6 @@
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
               <th class="p-4 pl-8 w-12">#</th>
-              <th class="p-4 w-48">Team Code</th>
               <th class="p-4">Team Name</th>
               <th class="p-4">Department (Parent)</th>
               <th class="p-4 text-right pr-8">Actions</th>
@@ -42,7 +41,6 @@
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="(dept, i) in paginatedTeams" :key="dept.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
               <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + i + 1 }}</td>
-              <td class="p-4 text-sm font-black text-[#D72821]">{{ dept.team_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">
                 {{ dept.name }}
               </td>
@@ -113,10 +111,6 @@
         </div>
         <form @submit.prevent="saveKodePp" class="p-6 space-y-5">
           <div>
-            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Kode PP</label>
-            <input v-model="form.team_code" type="text" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-          </div>
-          <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Name</label>
             <input v-model="form.name" type="text" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
           </div>
@@ -153,7 +147,7 @@
                     class="dropdown-item px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-lg cursor-pointer transition-colors flex items-center justify-between group"
                     :class="{'bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821]/20 hover:text-[#D72821] dark:hover:text-[#D72821]': form.department_id === dept.id}"
                   >
-                    <span class="truncate"><span class="text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{dept.department_code}}</span>{{ dept.name }}</span>
+                    <span class="truncate">{{ dept.name }}</span>
                     <CheckCircle2 v-if="form.department_id === dept.id" class="w-3 h-3 text-[#D72821]" />
                   </div>
                   <div v-if="filteredDeptsDropdown.length === 0" class="p-4 text-center text-xs text-slate-500">
@@ -194,7 +188,7 @@ const deptApi = '/master/departments';
 const departments = ref([]);
 const teams = ref([]);
 const showModal = ref(false);
-const form = ref({ id: null, team_code: '', name: '', department_id: null });
+const form = ref({ id: null, name: '', department_id: null });
 
 const showDeptDropdown = ref(false);
 const deptSearchQuery = ref('');
@@ -203,7 +197,6 @@ const filteredDeptsDropdown = computed(() => {
   if (!deptSearchQuery.value) return departments.value;
   const q = deptSearchQuery.value.toLowerCase();
   return departments.value.filter(d => 
-    String(d.department_code).toLowerCase().includes(q) || 
     String(d.name).toLowerCase().includes(q)
   );
 });
@@ -211,7 +204,7 @@ const filteredDeptsDropdown = computed(() => {
 const selectedDeptName = computed(() => {
   if (!form.value.department_id) return '';
   const dept = departments.value.find(d => d.id === form.value.department_id);
-  return dept ? `${dept.department_code} - ${dept.name}` : '';
+  return dept ? dept.name : '';
 });
 
 const selectDept = (dept) => {
@@ -246,17 +239,16 @@ const searchQuery = ref('');
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
-// Filter and sort by team_code
+// Filter and sort by name
 const sortedTeams = computed(() => {
   let list = [...teams.value];
   if (searchQuery.value) {
     const q = searchQuery.value.toLowerCase();
     list = list.filter(d => 
-      d.team_code.toLowerCase().includes(q) || 
       d.name.toLowerCase().includes(q)
     );
   }
-  return [...list].sort((a, b) => a.team_code.localeCompare(b.team_code));
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
 });
 
 const totalPages = computed(() => Math.ceil(sortedTeams.value.length / itemsPerPage) || 1);
@@ -305,14 +297,14 @@ const openModal = (dept = null) => {
   if (dept) {
     form.value = { ...dept };
   } else {
-    form.value = { id: null, team_code: '', name: '', department_id: null };
+    form.value = { id: null, name: '', department_id: null };
   }
   showModal.value = true;
 };
 
 const saveKodePp = async () => {
   try {
-    if (!form.value.team_code || !form.value.name) {
+    if (!form.value.name) {
       showNotification('Please fill in all required fields.', 'error');
       return;
     }

@@ -28,9 +28,8 @@
         </div>
 
         <div class="space-y-2">
-          <div class="flex justify-between items-center ml-1">
+          <div class="ml-1">
             <label class="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-widest">Password</label>
-            <a href="#" class="text-[10px] font-bold text-[#D72821] uppercase tracking-widest hover:text-[#b91d18] transition-colors">Forgot?</a>
           </div>
           <div class="relative group">
             <Lock class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-400 group-focus-within:text-[#D72821] transition-colors" />

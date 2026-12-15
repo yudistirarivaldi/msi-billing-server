@@ -303,7 +303,7 @@ onMounted(() => { fetchCallTypes(); fetchCalls(); window.addEventListener('keydo
 onBeforeUnmount(() => { clearTimeout(searchTimer); window.removeEventListener('keydown', onKey); });
 
 const pad = (n) => String(n).padStart(2, '0');
-const callerName = (c) => c.user?.name || `Ext ${c.caller_extension}`;
+const callerName = (c) => c.user?.name || (c.pin ? `PIN ${c.pin}` : `Ext ${c.caller_extension}`);
 const formatDuration = (sec) => {
   const s = parseInt(sec) || 0;
   return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;

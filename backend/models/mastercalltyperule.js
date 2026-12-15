@@ -2,7 +2,7 @@
 const { Model } = require('sequelize');
 
 // partition_contains / number_prefix / max_digits butuh value; fallback tidak.
-const MATCH_TYPES = ['partition_contains', 'number_prefix', 'max_digits', 'fallback'];
+const MATCH_TYPES = ['authorization_level'];
 
 module.exports = (sequelize, DataTypes) => {
   class MasterCallTypeRule extends Model {

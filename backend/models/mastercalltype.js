@@ -20,10 +20,15 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING(255),
       allowNull: true
     },
-    is_billable: {
-      type: DataTypes.BOOLEAN,
+    scope: {
+      type: DataTypes.STRING(20),
       allowNull: false,
-      defaultValue: true
+      defaultValue: 'National'
+    },
+    rate_per_second: {
+      type: DataTypes.DECIMAL(14, 4),
+      allowNull: false,
+      defaultValue: 0
     },
     is_active: {
       type: DataTypes.BOOLEAN,

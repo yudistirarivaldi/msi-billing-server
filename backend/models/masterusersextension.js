@@ -11,22 +11,15 @@ module.exports = (sequelize, DataTypes) => {
       primaryKey: true,
       allowNull: false
     },
-    extension: {
-      type: DataTypes.STRING(50),
-      allowNull: false,
-      unique: true,
-      validate: {
-        notEmpty: true,
-        len: [1, 50]
-      }
+    // PIN = kode FAC (authorizationCodeValue), pengenal utama. Nama boleh kosong.
+    pin: {
+      type: DataTypes.STRING(32),
+      allowNull: true,
+      unique: true
     },
     name: {
       type: DataTypes.STRING(255),
-      allowNull: false,
-      validate: {
-        notEmpty: true,
-        len: [1, 255]
-      }
+      allowNull: true
     },
     team_id: {
       type: DataTypes.UUID,
@@ -53,10 +46,6 @@ module.exports = (sequelize, DataTypes) => {
     timestamps: true,
     underscored: true,
     indexes: [
-      {
-        unique: true,
-        fields: ['extension']
-      },
       {
         fields: ['device_name']
       },

@@ -105,9 +105,10 @@ docker logs --tail 20 server-billing-importer       # "CDR Importer Service is r
 # 10. DATA AWAL (sekali, database baru). Jangan pakai db:seed:all, tiap seeder cukup sekali:
 docker exec server-billing-api npx sequelize-cli db:seed --seed 20260706000001-seed-kode-pps.js
 docker exec server-billing-api npx sequelize-cli db:seed --seed 20260428135858-demo-users.js
-#   Opsional, data demo (tarif, rule akses keluar '9', 66 user dummy). Urutan penting: kode-pps dulu, user terakhir.
-docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042601-demo-tariffs.js
-docker exec server-billing-api npx sequelize-cli db:seed --seed 20261215000001-seed-call-type-rules.js
+#   Opsional, data demo: rate per tipe panggilan, profil departemen + 6 PIN per departemen, 48 user dummy (satu per PIN).
+#   Urutan penting: kode-pps dulu (departemen), lalu department-profiles (PIN), user terakhir.
+docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042601-demo-call-type-rates.js
+docker exec server-billing-api npx sequelize-cli db:seed --seed 20261215000002-seed-department-profiles.js
 docker exec server-billing-api npx sequelize-cli db:seed --seed 2024042602-demo-users.js
 #   Seeder user menanam admin/admin123 dan user1/user123: ganti sebelum server dibuka ke jaringan.
 #   HASH=$(docker exec server-billing-api node -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" '<password-baru>')

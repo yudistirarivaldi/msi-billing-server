@@ -1,79 +1,34 @@
 const db = require('../models');
-
-// === MASTER TARIFF ===
-exports.getTariffs = async (req, res) => {
-  try {
-    const tariffs = await db.mastertariff.findAll({
-      order: [['call_type', 'ASC'], ['prefix', 'ASC']]
-    });
-    res.json(tariffs);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-exports.createTariff = async (req, res) => {
-  try {
-    const tariff = await db.mastertariff.create(req.body);
-    res.status(201).json(tariff);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-exports.updateTariff = async (req, res) => {
-  try {
-    const { id } = req.params;
-    await db.mastertariff.update(req.body, { where: { id } });
-    const updated = await db.mastertariff.findByPk(id);
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-exports.deleteTariff = async (req, res) => {
-  try {
-    const { id } = req.params;
-    await db.mastertariff.destroy({ where: { id } });
-    res.json({ message: 'Tariff deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
+const { limitedPins } = require('../services/facLimit');
 
 // === MASTER CALL TYPES ===
 const sameNameType = (name) => db.mastercalltype.findOne({
   where: db.sequelize.where(db.sequelize.fn('lower', db.sequelize.col('name')), name.toLowerCase())
 });
 
-// Validasi aturan klasifikasi dari body; mengembalikan { rules } atau { error }
+// Tipe panggilan hanya ditentukan authorizationLevel CDR. Body: rules [{ value }], value = angka level.
+const SCOPES = ['Internal', 'National', 'International'];
+
+// Tarif per detik untuk panggilan tipe ini; 0 = gratis
+const parseRate = (input) => {
+  const rate = Number(input ?? 0);
+  return Number.isFinite(rate) && rate >= 0 && rate < 1e10 ? { rate } : { error: 'Rate per second must be a number of 0 or more' };
+};
+
 const parseRules = (input) => {
   if (!Array.isArray(input)) return { error: 'Rules must be a list' };
   const rules = [];
   for (const r of input) {
-    const match_type = r.match_type;
-    if (!db.mastercalltyperule.MATCH_TYPES.includes(match_type)) return { error: `Unknown rule type: ${match_type}` };
-    const needsValue = ['partition_contains', 'number_prefix', 'max_digits'].includes(match_type);
-    const value = needsValue ? String(r.value ?? '').trim() : null;
-    if (needsValue && (!value || value.length > 100)) return { error: 'Each rule needs a value (max 100 characters)' };
-    if (match_type === 'max_digits' && !/^\d{1,2}$/.test(value)) return { error: 'Max digits must be a number between 0 and 99' };
-    rules.push({ match_type, value });
+    const value = String(r.value ?? '').trim();
+    if (!/^\d{1,3}$/.test(value)) return { error: 'Authorization level must be a number (0-255)' };
+    if (Number(value) > 255) return { error: 'Authorization level must be a number (0-255)' };
+    rules.push({ match_type: 'authorization_level', value });
   }
   return { rules };
 };
 
 const saveRules = (typeId, rules, transaction) => db.mastercalltyperule.destroy({ where: { call_type_id: typeId }, transaction })
   .then(() => db.mastercalltyperule.bulkCreate(rules.map(r => ({ ...r, call_type_id: typeId })), { transaction }));
-
-// Tanpa aturan "Everything else" ada panggilan yang tidak punya tipe (call_type wajib terisi)
-const assertFallbackExists = async (transaction) => {
-  if (await db.mastercalltyperule.count({ where: { match_type: 'fallback' }, transaction }) === 0) {
-    const e = new Error('At least one "Everything else" rule must remain across all call types, otherwise some calls cannot be classified');
-    e.status = 400;
-    throw e;
-  }
-};
 
 const withRules = (id) => db.mastercalltype.findByPk(id, {
   include: [{ model: db.mastercalltyperule, as: 'rules' }],
@@ -107,12 +62,17 @@ exports.createCallType = async (req, res) => {
     }
     const parsed = parseRules(req.body.rules ?? []);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
+    const rate = parseRate(req.body.rate_per_second);
+    if (rate.error) return res.status(400).json({ message: rate.error });
+    const scope = req.body.scope ?? 'National';
+    if (!SCOPES.includes(scope)) return res.status(400).json({ message: 'Scope must be Internal, National or International' });
 
     const type = await db.sequelize.transaction(async (transaction) => {
       const created = await db.mastercalltype.create({
         name,
         description: req.body.description || null,
-        is_billable: req.body.is_billable !== false,
+        scope,
+        rate_per_second: rate.rate,
         is_active: req.body.is_active !== false
       }, { transaction });
       await saveRules(created.id, parsed.rules, transaction);
@@ -144,17 +104,21 @@ exports.updateCallType = async (req, res) => {
     // rules tidak dikirim = aturan lama dibiarkan; dikirim = diganti seluruhnya
     const parsed = req.body.rules === undefined ? null : parseRules(req.body.rules);
     if (parsed && parsed.error) return res.status(400).json({ message: parsed.error });
+    const rate = req.body.rate_per_second === undefined ? { rate: type.rate_per_second } : parseRate(req.body.rate_per_second);
+    if (rate.error) return res.status(400).json({ message: rate.error });
+    const scope = req.body.scope ?? type.scope;
+    if (!SCOPES.includes(scope)) return res.status(400).json({ message: 'Scope must be Internal, National or International' });
 
     await db.sequelize.transaction(async (transaction) => {
       await type.update({
         name,
         description: req.body.description === undefined ? type.description : (req.body.description || null),
-        is_billable: req.body.is_billable === undefined ? type.is_billable : !!req.body.is_billable,
+        scope,
+        rate_per_second: rate.rate,
         is_active: req.body.is_active === undefined ? type.is_active : !!req.body.is_active
       }, { transaction });
       if (parsed) {
         await saveRules(type.id, parsed.rules, transaction);
-        await assertFallbackExists(transaction);
       }
     });
     res.json(await withRules(type.id));
@@ -172,13 +136,12 @@ exports.deleteCallType = async (req, res) => {
     }
     await db.sequelize.transaction(async (transaction) => {
       await type.destroy({ transaction });
-      await assertFallbackExists(transaction);
     });
     res.json({ message: 'Call type deleted successfully' });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
     if (error.name === 'SequelizeForeignKeyConstraintError') {
-      return res.status(409).json({ message: 'This call type is used by tariffs or calls and cannot be deleted. Deactivate it instead.' });
+      return res.status(409).json({ message: 'This call type is used by calls or department rates and cannot be deleted. Deactivate it instead.' });
     }
     res.status(500).json({ message: error.message });
   }
@@ -204,15 +167,21 @@ exports.getUsers = async (req, res) => {
                 AND "calls"."normalized_time" BETWEEN '${firstDay.toISOString()}' AND '${lastDay.toISOString()}'
             )`),
             'current_usage'
+          ],
+          [
+            db.sequelize.literal(`(
+              SELECT d."name" FROM "master_department_pins" AS p
+              JOIN "master_departments" AS d ON d."id" = p."department_id"
+              WHERE p."pin" = "masterusersextension"."pin"
+            )`),
+            'department_name'
           ]
         ]
       },
-      include: [
-        { model: db.masterteam, as: 'team', include: ['department'] }
-      ],
-      order: [['name', 'ASC']]
+      order: [['pin', 'ASC'], ['name', 'ASC']]
     });
-    res.json(users);
+    const limited = await limitedPins();
+    res.json(users.map(u => ({ ...u.toJSON(), is_blocked: limited.has(u.pin) })));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -230,27 +199,53 @@ exports.updateUserQuota = async (req, res) => {
   }
 };
 
+// Input user: PIN (angka) wajib, nama boleh kosong.
+const parseUser = (body) => {
+  const text = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
+  const data = { pin: text(body.pin), name: text(body.name) };
+  if (!data.pin) return { error: 'PIN is required' };
+  if (!/^\d{1,32}$/.test(data.pin)) return { error: 'PIN must be digits only (max 32)' };
+  if (body.monthly_quota !== undefined) {
+    const quota = Number(body.monthly_quota);
+    if (!Number.isFinite(quota) || quota < 0) return { error: 'Monthly quota must be 0 or more' };
+    data.monthly_quota = quota;
+  }
+  return { data };
+};
+
+// Panggilan yang sudah masuk sebelum user dibuat ikut ditautkan ke user ini lewat PIN
+const linkCallsToUser = (user) => user.pin && db.sequelize.query(
+  'UPDATE calls_processed SET user_id = :id WHERE pin = :pin AND user_id IS NULL',
+  { replacements: { id: user.id, pin: user.pin } });
+
+const userError = (res, error) => (error.name === 'SequelizeUniqueConstraintError'
+  ? res.status(409).json({ message: 'PIN already used by another user' })
+  : res.status(500).json({ error: error.message }));
+
 exports.createUser = async (req, res) => {
   try {
-    const user = await db.masterusersextension.create(req.body);
+    const { data, error } = parseUser(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const user = await db.masterusersextension.create(data);
+    await linkCallsToUser(user);
     res.status(201).json(user);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    userError(res, error);
   }
 };
 
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
-    await db.masterusersextension.update(req.body, { where: { id } });
-    const updated = await db.masterusersextension.findByPk(id, {
-      include: [
-        { model: db.masterteam, as: 'team', include: ['department'] }
-      ]
-    });
-    res.json(updated);
+    const { data, error } = parseUser(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const user = await db.masterusersextension.findByPk(id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    await user.update(data);
+    await linkCallsToUser(user);
+    res.json(user);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    userError(res, error);
   }
 };
 
@@ -268,7 +263,7 @@ exports.deleteUser = async (req, res) => {
 exports.getDepartments = async (req, res) => {
   try {
     const departments = await db.masterdepartment.findAll({
-      order: [['department_code', 'ASC']]
+      order: [['name', 'ASC']]
     });
     res.json(departments);
   } catch (error) {
@@ -276,9 +271,19 @@ exports.getDepartments = async (req, res) => {
   }
 };
 
+// Nama departemen jadi pengenalnya, jadi tidak boleh kembar (tanpa beda huruf besar/kecil)
+const departmentNameTaken = async (name, exceptId) => {
+  const same = await db.masterdepartment.findOne({
+    where: db.sequelize.where(db.sequelize.fn('lower', db.sequelize.col('name')), String(name || '').trim().toLowerCase())
+  });
+  return !!same && same.id !== exceptId;
+};
+
 exports.createDepartment = async (req, res) => {
   try {
-    const dept = await db.masterdepartment.create(req.body);
+    if (!String(req.body.name || '').trim()) return res.status(400).json({ message: 'Name is required' });
+    if (await departmentNameTaken(req.body.name)) return res.status(409).json({ message: 'Department name already exists' });
+    const dept = await db.masterdepartment.create({ name: String(req.body.name).trim() });
     res.status(201).json(dept);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -288,7 +293,9 @@ exports.createDepartment = async (req, res) => {
 exports.updateDepartment = async (req, res) => {
   try {
     const { id } = req.params;
-    await db.masterdepartment.update(req.body, { where: { id } });
+    if (!String(req.body.name || '').trim()) return res.status(400).json({ message: 'Name is required' });
+    if (await departmentNameTaken(req.body.name, id)) return res.status(409).json({ message: 'Department name already exists' });
+    await db.masterdepartment.update({ name: String(req.body.name).trim() }, { where: { id } });
     const updated = await db.masterdepartment.findByPk(id);
     res.json(updated);
   } catch (error) {
@@ -315,7 +322,7 @@ exports.getTeams = async (req, res) => {
   try {
     const teams = await db.masterteam.findAll({
       include: [{ model: db.masterdepartment, as: 'department' }],
-      order: [['team_code', 'ASC']]
+      order: [['name', 'ASC']]
     });
     res.json(teams);
   } catch (error) {

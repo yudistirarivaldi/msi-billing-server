@@ -1,11 +1,25 @@
 <template>
-  <div class="space-y-6 relative">
+  <div class="p-4 md:p-8 space-y-8 relative animate-fade-in">
     <!-- Notification Toast -->
     <div v-if="notification" class="fixed top-8 right-8 z-[100] px-6 py-4 rounded-2xl shadow-2xl border border-white/20 animate-fade-in flex items-center gap-3 max-w-md"
          :class="notification.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-[#D72821] text-white'">
       <CheckCircle2 v-if="notification.type === 'success'" class="w-5 h-5 flex-shrink-0" />
       <AlertCircle v-else class="w-5 h-5 flex-shrink-0" />
       <p class="font-black tracking-wide text-sm">{{ notification.message }}</p>
+    </div>
+
+    <!-- Top Banner -->
+    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
+      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
+        <div>
+          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Budget &amp; Access</p>
+          <h2 class="text-4xl font-black mb-2 tracking-tight">Department Profiles</h2>
+          <p class="text-white text-lg max-w-2xl font-medium">Monthly budget, PINs and spending breakdown per department</p>
+        </div>
+        <div class="hidden lg:block opacity-20">
+          <LayoutGrid class="w-32 h-32" />
+        </div>
+      </div>
     </div>
 
     <div class="flex flex-wrap justify-between items-end gap-4">
@@ -73,7 +87,6 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-sm font-black text-slate-900 dark:text-white truncate">{{ d.name }}</p>
-              <p class="text-xs font-black text-[#D72821]">{{ d.department_code }}</p>
             </div>
             <div class="flex gap-2 flex-shrink-0">
               <button @click="openModal(d)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all" title="Edit" :aria-label="`Edit ${d.name}`"><Pencil class="w-4 h-4" /></button>
@@ -92,8 +105,8 @@
             <p v-if="d.monthly_budget > 0" class="mt-1.5 text-[11px]" :class="isLow(d) ? 'text-[#D72821] font-bold' : 'text-slate-500'">Remaining {{ rp(d.remaining) }}</p>
           </div>
           <div class="flex flex-wrap gap-1.5">
-            <span v-for="a in d.access" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span>
-            <span v-if="d.access.length === 0" class="text-[11px] text-slate-500">No call types opened</span>
+            <span v-for="a in overrides(d)" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span>
+            <span v-if="overrides(d).length === 0" class="text-[11px] text-slate-500">Default rates</span>
           </div>
           <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
             <p class="text-[11px] text-slate-500">{{ d.pin_count }} PIN · {{ d.total_calls }} calls this period<span v-if="d.limited_pins" class="font-bold text-[#D72821]"> · {{ d.limited_pins }} limited</span></p>
@@ -111,13 +124,12 @@
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
               <th class="p-4 pl-8 w-12">#</th>
-              <th class="p-4">Kode PP</th>
               <th class="p-4">Name</th>
               <th class="p-4">PIC</th>
               <th class="p-4 text-right">Budget</th>
               <th class="p-4 text-right">Used</th>
               <th class="p-4 text-right">Remaining</th>
-              <th class="p-4">Access</th>
+              <th class="p-4">Rates</th>
               <th class="p-4 text-right">PIN</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
@@ -125,13 +137,12 @@
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="(d, i) in paged" :key="d.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
               <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * perPage + i + 1 }}</td>
-              <td class="p-4 font-black text-[#D72821] whitespace-nowrap">{{ d.department_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">{{ d.name }}</td>
               <td class="p-4 text-xs text-slate-600 dark:text-slate-400">{{ d.pic_name || '-' }}</td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.monthly_budget > 0 ? rp(d.monthly_budget) : '-' }}</td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ rp(d.usage) }}</td>
               <td class="p-4 text-xs text-right whitespace-nowrap font-bold" :class="isLow(d) ? 'text-[#D72821]' : ''">{{ d.monthly_budget > 0 ? rp(d.remaining) : '-' }}</td>
-              <td class="p-4"><div class="flex flex-wrap gap-1.5"><span v-for="a in d.access" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span></div></td>
+              <td class="p-4"><div class="flex flex-wrap gap-1.5"><span v-for="a in overrides(d)" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span><span v-if="overrides(d).length === 0" class="text-[11px] text-slate-500">Default rates</span></div></td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.pin_count }}<span v-if="d.limited_pins" class="block font-bold text-[#D72821]">{{ d.limited_pins }} limited</span></td>
               <td class="p-4 pr-8 text-right whitespace-nowrap">
                 <button v-if="d.limitable_pins" @click="askAction(d, 'limit')" :class="[actionBtn, 'mr-2']">Limit PINs</button>
@@ -171,87 +182,166 @@
 
     <!-- Modal Form -->
     <div v-if="showModal" class="fixed inset-0 flex items-center justify-center z-50 p-4 bg-slate-900/20 backdrop-blur-sm animate-fade-in">
-      <div class="modal-bg bg-[#111111] rounded-[2rem] w-full max-w-4xl overflow-visible shadow-2xl border border-white/10">
+      <div class="modal-bg bg-[#111111] rounded-[2rem] w-full max-w-[90rem] overflow-visible shadow-2xl border border-white/10">
         <div class="modal-header rounded-t-[2rem] p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
           <h2 class="text-xl font-black text-[#D72821] tracking-tight">{{ form.id ? 'Edit Profile' : 'Add Profile' }}</h2>
           <button @click="showModal = false" class="p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 transition-all" aria-label="Close"><X class="w-4 h-4" /></button>
         </div>
-        <form @submit.prevent="saveProfile" class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-code">Kode PP</label>
-              <input id="f-code" v-model="form.department_code" type="text" maxlength="100" required :class="inputClass">
-            </div>
+        <form @submit.prevent="saveProfile" @invalid.capture="tab = 'settings'" class="p-6 space-y-6 max-h-[88vh] overflow-y-auto">
+          <div class="flex gap-6 border-b border-white/10" role="tablist">
+            <button v-for="t in tabs" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value" @click="tab = t.value"
+                    class="-mb-px pb-3 text-[11px] font-black uppercase tracking-widest border-b-2 transition-colors"
+                    :class="tab === t.value ? 'border-[#D72821] text-[#D72821]' : 'border-transparent text-slate-500 hover:text-slate-400'">{{ t.label }}</button>
+          </div>
+
+          <div v-show="tab === 'settings'" class="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          <section class="space-y-4">
+            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Profile</h3>
             <div>
               <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-name">Department name</label>
               <input id="f-name" v-model="form.name" type="text" maxlength="255" required :class="inputClass">
             </div>
-            <div>
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-pic">PIC name</label>
-              <input id="f-pic" v-model="form.pic_name" type="text" maxlength="255" :class="inputClass">
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-pic">PIC name</label>
+                <input id="f-pic" v-model="form.pic_name" type="text" maxlength="255" :class="inputClass">
+              </div>
+              <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-email">PIC email (alerts)</label>
+                <input id="f-email" v-model="form.pic_email" type="email" maxlength="255" :class="inputClass">
+              </div>
             </div>
-            <div>
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-email">PIC email (alerts)</label>
-              <input id="f-email" v-model="form.pic_email" type="email" maxlength="255" :class="inputClass">
+          </section>
+
+          <section class="space-y-4">
+            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Budget</h3>
+            <div class="grid sm:grid-cols-2 gap-4 items-start">
+              <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-budget">Monthly budget (Rp)</label>
+                <input id="f-budget" v-model.number="form.monthly_budget" type="number" min="0" step="any" required :class="inputClass">
+                <p class="mt-1 text-[11px] text-slate-500">Resets every month. 0 = no budget.</p>
+              </div>
+              <div>
+                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-threshold">Alert threshold (Rp)</label>
+                <input id="f-threshold" v-model.number="form.alert_threshold" type="number" min="0" step="any" required :class="inputClass">
+                <p class="mt-1 text-[11px] text-slate-500">Email the PIC when the remaining budget drops to this or less. Once per month.</p>
+              </div>
             </div>
-            <div>
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-budget">Monthly budget (Rp)</label>
-              <input id="f-budget" v-model.number="form.monthly_budget" type="number" min="0" step="any" required :class="inputClass">
-              <p class="mt-1 text-[11px] text-slate-500">Resets every month. 0 means no budget.</p>
+          </section>
+
+          <section class="space-y-3 pt-5 border-t border-white/10 lg:col-span-2">
+            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Rate per second</h3>
+            <p class="text-[11px] text-slate-500">Call types and default rates come from Call Types (master data). Fill a rate only to override it for this department; empty = default.</p>
+            <p v-if="accessRows.length === 0" class="text-xs text-slate-500">No call types yet. Add them in Call Types first.</p>
+            <div v-else class="rounded-xl border border-white/10 divide-y divide-white/5">
+              <div v-for="row in accessRows" :key="row.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                <span class="w-36 shrink-0 text-sm font-bold text-slate-300 truncate">{{ row.name }}</span>
+                <span :class="['px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border whitespace-nowrap', scopeClass[row.scope]]">{{ row.scope }}</span>
+                <span class="flex-1 min-w-24 text-[11px] text-slate-500">Default: {{ defaultRate(row) }}</span>
+                <label class="sr-only" :for="`rate-${row.id}`">{{ row.name }} department rate per second</label>
+                <input :id="`rate-${row.id}`" v-model="form.access[row.id].rate" type="number" min="0" step="any" placeholder="Default"
+                       class="modal-input w-32 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+                <span class="w-10 text-[11px] text-slate-500">Rp/s</span>
+              </div>
             </div>
-            <div>
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-threshold">Alert when remaining is at most (Rp)</label>
-              <input id="f-threshold" v-model.number="form.alert_threshold" type="number" min="0" step="any" required :class="inputClass">
-              <p class="mt-1 text-[11px] text-slate-500">One email to the PIC per month.</p>
-            </div>
+          </section>
+
           </div>
 
-          <div>
-            <p class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Call types opened and rate per second</p>
-            <p class="mb-3 text-[11px] text-slate-500">Leave the rate empty to bill by the prefix tariff. A rate here replaces the tariff for this department's calls of that type.</p>
-            <div v-if="accessRows.length === 0" class="text-xs text-slate-500">No billable call types. Add them in Call Types first.</div>
-            <div v-for="row in accessRows" :key="row.id" class="flex items-center gap-3 mb-2">
-              <label class="modal-label flex items-center gap-3 flex-1 min-w-0 text-sm text-slate-300 cursor-pointer">
-                <input v-model="form.access[row.id].on" type="checkbox" class="w-4 h-4 accent-[#D72821]">
-                <span class="font-bold truncate">{{ row.name }}</span>
-              </label>
-              <input v-model="form.access[row.id].rate" type="number" min="0" step="any" :disabled="!form.access[row.id].on"
-                     :aria-label="`${row.name} rate per second`" placeholder="Prefix tariff"
-                     class="modal-input w-36 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-40">
-              <span class="text-[11px] text-slate-500 w-10">Rp/s</span>
+          <div v-show="tab === 'pins'" class="space-y-6 min-w-0">
+          <div v-if="form.id" class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <div v-for="stat in detailStats" :key="stat.label" class="glass rounded-2xl p-5 border border-slate-200 dark:border-white/10">
+              <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">{{ stat.label }}</p>
+              <p class="mt-1.5 text-lg font-black" :class="stat.warn ? 'text-[#D72821]' : 'text-slate-300'">{{ stat.value }}</p>
+              <p v-if="stat.note" class="mt-0.5 text-[11px] text-slate-500">{{ stat.note }}</p>
             </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest" for="f-pins">Add PINs</label>
-              <label class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline cursor-pointer">
-                Load CSV
-                <input type="file" accept=".csv,.txt,text/csv" class="sr-only" @change="loadCsv">
-              </label>
-            </div>
-            <textarea id="f-pins" v-model="pinsText" rows="3" placeholder="1001, 1002, 1003 or a range 1010-1050, one entry per line also works" :class="inputClass"></textarea>
-            <p class="mt-1 text-[11px] text-slate-500">Digits only. A CSV uses the first column of each line; a header line is skipped.</p>
-            <p v-if="pinResult" class="mt-1.5 text-[11px] text-amber-500">{{ pinResult }}</p>
           </div>
 
           <div v-if="form.id">
-            <div class="flex items-center justify-between mb-1.5">
-              <p class="block text-[10px] font-black text-slate-500 uppercase tracking-widest">PINs of this department ({{ pins.length }})</p>
-              <button type="button" @click="showPins = !showPins" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">{{ showPins ? 'Hide PINs' : 'Show PINs' }}</button>
+            <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">Usage by call type</p>
+            <div v-if="typeTotals.length" class="flex flex-wrap gap-2">
+              <span v-for="t in typeTotals" :key="t.call_type" :class="badgeClass">{{ t.call_type }} · {{ t.calls }} calls · {{ minutes(t.duration) }} · {{ rp(t.cost) }}</span>
             </div>
-            <p v-if="pins.length === 0" class="text-xs text-slate-500">No PINs yet.</p>
-            <div v-else class="max-h-44 overflow-y-auto rounded-xl border border-white/10 divide-y divide-white/5">
-              <div v-for="p in pins" :key="p.id" class="flex items-center gap-3 px-3 py-2">
-                <span class="text-sm font-bold text-slate-300 flex-1">{{ showPins ? p.pin : mask(p.pin) }}<span v-if="p.is_limited" class="ml-2 font-sans text-[10px] uppercase tracking-wider text-[#D72821]">Limited</span></span>
-                <label class="modal-label flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer">
-                  <input type="checkbox" :checked="p.is_excluded" @change="toggleExclude(p, $event.target.checked)" class="w-4 h-4 accent-[#D72821]">
-                  Exclude from limit
-                </label>
-                <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Restore the PIN before removing it' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
+            <p v-else class="text-xs text-slate-500">No calls this period.</p>
+          </div>
+
+          <section>
+            <h3 class="mb-3 text-[11px] font-black uppercase tracking-widest text-[#D72821]"><label for="f-pins">Add PINs</label></h3>
+            <PinPicker id="f-pins" v-model="pinsList" :users="allUsers" :exclude="pins.map(p => p.pin)" placeholder="Search a PIN or name, or type PINs / a range like 1010-1050" />
+            <p v-if="pinResult" class="mt-1.5 text-[11px] text-amber-500">{{ pinResult }}</p>
+          </section>
+
+          <div v-if="form.id" class="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-200 dark:border-white/10">
+              <div class="min-w-0">
+                <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">PINs of this department ({{ pins.length }})</h3>
+                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel · Owner = name in Users</p>
+              </div>
+              <div class="flex items-center gap-4">
+                <input v-if="pins.length" v-model="pinQuery" type="text" placeholder="Search PIN or description" aria-label="Search PIN or description"
+                       class="modal-input w-56 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-[#D72821]/50">
+                <button type="button" @click="showPins = !showPins" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap">{{ showPins ? 'Hide PINs' : 'Show PINs' }}</button>
               </div>
             </div>
-            <p class="mt-1.5 text-[11px] text-slate-500">PINs marked "Exclude from limit" (for example a department head) are skipped when the department's PINs are limited.</p>
+            <p v-if="pins.length === 0" class="p-6 text-xs text-slate-500">No PINs yet.</p>
+            <p v-else-if="shownPins.length === 0" class="p-6 text-xs text-slate-500">No PIN matches.</p>
+            <div v-else class="overflow-x-auto">
+              <table class="w-full min-w-[56rem] text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-white/[0.02] text-slate-600 dark:text-slate-400">
+                  <tr>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest pl-4 w-10">#</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">PIN</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Owner</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Description</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Level</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Call types</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-right">Usage</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-center">Exclude</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest pr-4 w-12"><span class="sr-only">Remove</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-white/5">
+                  <tr v-for="(p, i) in shownPins" :key="p.id" class="align-top hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
+                    <td class="p-3 pl-4 text-[10px] text-slate-500 tabular-nums">{{ i + 1 }}</td>
+                    <td class="p-3 text-sm font-black tabular-nums text-[#D72821] whitespace-nowrap">
+                      {{ showPins ? p.pin : mask(p.pin) }}
+                      <span v-if="p.is_limited" class="block text-[9px] font-black uppercase tracking-wider text-[#D72821]">Limited</span>
+                    </td>
+                    <td class="p-3 text-xs font-bold text-slate-300 whitespace-nowrap">{{ p.owner_name || '-' }}</td>
+                    <td class="p-3">
+                      <input :id="`pd-${p.id}`" type="text" maxlength="100" :value="p.description || ''" placeholder="-" aria-label="Description (authCodeDescription)"
+                             @change="savePin(p, { description: $event.target.value })"
+                             class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+                    </td>
+                    <td class="p-3">
+                      <input :id="`pl-${p.id}`" type="number" min="0" max="255" step="1" :value="p.authorization_level ?? ''" placeholder="-" aria-label="Level (authorizationLevel)"
+                             @change="savePin(p, { authorization_level: $event.target.value })"
+                             class="modal-input w-20 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+                      <span v-if="levelType(p.authorization_level)" :class="[badgeClass, 'mt-1.5 inline-block whitespace-nowrap']">{{ levelType(p.authorization_level).name }} · {{ levelType(p.authorization_level).scope }}</span>
+                      <span v-else-if="p.authorization_level !== null" class="mt-1.5 block text-[10px] text-slate-500">No type</span>
+                    </td>
+                    <td class="p-3">
+                      <div v-if="p.by_type.length" class="flex flex-col items-start gap-1">
+                        <span v-for="t in p.by_type" :key="t.call_type" :class="[badgeClass, 'whitespace-nowrap']">{{ t.call_type }} · {{ t.calls }} calls · {{ rp(t.cost) }}</span>
+                      </div>
+                      <span v-else class="text-[11px] text-slate-500">-</span>
+                    </td>
+                    <td class="p-3 text-right text-[11px] text-slate-400 whitespace-nowrap">
+                      <span class="block text-xs font-bold text-slate-300">{{ rp(p.cost) }}</span>
+                      {{ p.calls }} calls · {{ minutes(p.duration) }}
+                    </td>
+                    <td class="p-3 text-center">
+                      <input type="checkbox" :checked="p.is_excluded" @change="toggleExclude(p, $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from limit`" class="w-4 h-4 accent-[#D72821]">
+                    </td>
+                    <td class="p-3 pr-4 text-right">
+                      <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Restore the PIN before removing it' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           </div>
 
           <div class="pt-4 flex justify-end gap-3">
@@ -289,6 +379,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
+import PinPicker from '../../components/PinPicker.vue';
 
 const apiBase = '/master/department-profiles';
 const now = new Date();
@@ -319,7 +410,14 @@ const showNotification = (message, type = 'success') => {
 const rp = (n) => `Rp ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 const percent = (d) => Math.min(100, Math.round((d.usage / d.monthly_budget) * 100));
 const isLow = (d) => d.monthly_budget > 0 && d.remaining <= d.alert_threshold;
-const rateText = (a) => (a.rate_per_second === null ? 'tariff' : `Rp ${a.rate_per_second}/s`);
+const rateText = (a) => `Rp ${a.rate_per_second}/s`;
+const overrides = (d) => d.access.filter(a => a.rate_per_second !== null);
+const defaultRate = (t) => (Number(t.rate_per_second) > 0 ? `Rp ${Number(t.rate_per_second)}/s` : 'Free');
+const scopeClass = {
+  Internal: 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10',
+  National: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+  International: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+};
 const badgeClass = 'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10';
 const inputClass = 'modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all';
 const mask = (pin) => (pin.length <= 2 ? '••' : '•'.repeat(pin.length - 2) + pin.slice(-2));
@@ -337,7 +435,7 @@ const stats = computed(() => {
 
 const filtered = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  return report.value.data.filter(d => !q || d.name.toLowerCase().includes(q) || d.department_code.toLowerCase().includes(q));
+  return report.value.data.filter(d => !q || d.name.toLowerCase().includes(q));
 });
 
 // Grid 3 kolom: 9 kartu; list: 10 baris
@@ -373,66 +471,69 @@ const fetchCallTypes = async () => {
 
 const showModal = ref(false);
 const pins = ref([]);
-const pinsText = ref('');
+const pinsList = ref([]);
+const allUsers = ref([]);
 const pinResult = ref('');
 const showPins = ref(false);
-const emptyForm = () => ({ id: null, department_code: '', name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0, access: {} });
+const pinQuery = ref('');
+const tab = ref('settings');
+const tabs = computed(() => [{ value: 'settings', label: 'Settings' }, { value: 'pins', label: `PINs (${pins.value.length})` }]);
+const emptyForm = () => ({ id: null, name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0, access: {} });
 const form = ref(emptyForm());
 
 // Tipe yang ditawarkan: aktif dan berbiaya, ditambah tipe yang sudah terpasang di departemen ini
 const accessRows = ref([]);
 
 const fetchPins = async (id) => {
-  pins.value = (await axios.get(`${apiBase}/${id}/pins`)).data;
+  pins.value = (await axios.get(`${apiBase}/${id}/pins`, { params: { month: pickMonth.value + 1, year: pickYear.value } })).data;
 };
 
 const openModal = async (dept = null) => {
   const existing = new Map((dept ? dept.access : []).map(a => [a.call_type_id, a]));
-  accessRows.value = callTypes.value.filter(t => (t.is_active && t.is_billable) || existing.has(t.id));
+  accessRows.value = callTypes.value.filter(t => t.is_active || existing.has(t.id));
   const access = {};
   for (const t of accessRows.value) {
     const a = existing.get(t.id);
-    access[t.id] = { on: Boolean(a), rate: a && a.rate_per_second !== null ? a.rate_per_second : '' };
+    access[t.id] = { rate: a && a.rate_per_second !== null ? a.rate_per_second : '' };
   }
   form.value = dept
-    ? { id: dept.id, department_code: dept.department_code, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.monthly_budget, alert_threshold: dept.alert_threshold, access }
+    ? { id: dept.id, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.monthly_budget, alert_threshold: dept.alert_threshold, access }
     : { ...emptyForm(), access };
   pins.value = [];
-  pinsText.value = '';
+  pinsList.value = [];
   pinResult.value = '';
+  pinQuery.value = '';
+  tab.value = 'settings';
   showPins.value = false;
   showModal.value = true;
+  fetchUsers();
   if (dept) {
     try { await fetchPins(dept.id); } catch { showNotification('Failed to load PINs.', 'error'); }
   }
 };
 
-const loadCsv = async (event) => {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  const lines = (await file.text()).split(/\r?\n/).map(l => l.split(/[;,]/)[0].trim()).filter(Boolean);
-  if (lines.length && /[a-z]/i.test(lines[0])) lines.shift();
-  pinsText.value = [pinsText.value.trim(), ...lines].filter(Boolean).join('\n');
+const fetchUsers = async () => {
+  try { allUsers.value = (await axios.get('/master/users')).data; } catch { allUsers.value = []; } // tanpa daftar user, PIN tetap bisa diketik
 };
 
 const addPins = async (id) => {
-  const res = await axios.post(`${apiBase}/${id}/pins`, { text: pinsText.value });
+  const res = await axios.post(`${apiBase}/${id}/pins`, { text: pinsList.value.join('\n') });
   const { added, already_in_department: dup, conflicts } = res.data;
   const parts = [`${added} PIN added`];
   if (dup) parts.push(`${dup} already in this department`);
   if (conflicts.length) parts.push(`${conflicts.length} belong to another department (${conflicts.slice(0, 3).map(c => `${c.pin}: ${c.department}`).join(', ')}${conflicts.length > 3 ? ', ...' : ''}) and were not added`);
   pinResult.value = conflicts.length || dup ? parts.join(', ') + '.' : '';
-  pinsText.value = '';
+  pinsList.value = [];
+  fetchUsers();
   return parts.join(', ');
 };
 
 const saveProfile = async () => {
   const f = form.value;
   const payload = {
-    department_code: f.department_code, name: f.name, pic_name: f.pic_name, pic_email: f.pic_email,
+    name: f.name, pic_name: f.pic_name, pic_email: f.pic_email,
     monthly_budget: f.monthly_budget, alert_threshold: f.alert_threshold,
-    access: accessRows.value.filter(t => f.access[t.id].on).map(t => ({ call_type_id: t.id, rate_per_second: f.access[t.id].rate === '' ? null : f.access[t.id].rate }))
+    access: accessRows.value.filter(t => f.access[t.id].rate !== '' && f.access[t.id].rate !== null).map(t => ({ call_type_id: t.id, rate_per_second: f.access[t.id].rate }))
   };
   try {
     if (f.id) {
@@ -447,7 +548,7 @@ const saveProfile = async () => {
   }
   try {
     let message = 'Profile saved.';
-    if (pinsText.value.trim()) message = `Profile saved. ${await addPins(f.id)}.`;
+    if (pinsList.value.length) message = `Profile saved. ${await addPins(f.id)}.`;
     showNotification(message);
     await fetchProfiles();
     if (pinResult.value) await fetchPins(f.id); // modal tetap terbuka supaya pesan PIN terbaca
@@ -456,6 +557,52 @@ const saveProfile = async () => {
     // Profil sudah tersimpan; form tetap terbuka (f.id terisi) supaya PIN bisa dicoba lagi tanpa membuat profil kedua
     showNotification(`Profile saved, but PINs failed: ${error.response?.data?.message || 'unknown error'}`, 'error');
     fetchProfiles();
+  }
+};
+
+// Info per departemen untuk periode terpilih (dari data yang sudah dimuat)
+const detail = computed(() => report.value.data.find(d => d.id === form.value.id) || null);
+const shownPins = computed(() => {
+  const q = pinQuery.value.trim().toLowerCase();
+  return pins.value.filter(p => !q || p.pin.includes(q) || (p.description || '').toLowerCase().includes(q) || (p.owner_name || '').toLowerCase().includes(q));
+});
+const typeTotals = computed(() => {
+  const m = new Map();
+  for (const p of pins.value) {
+    for (const t of p.by_type) {
+      const r = m.get(t.call_type) || { call_type: t.call_type, calls: 0, duration: 0, cost: 0 };
+      r.calls += t.calls; r.duration += t.duration; r.cost += Number(t.cost);
+      m.set(t.call_type, r);
+    }
+  }
+  return [...m.values()];
+});
+const detailStats = computed(() => {
+  const d = detail.value;
+  if (!d) return [];
+  const budget = d.monthly_budget > 0;
+  return [
+    { label: 'Budget', value: budget ? rp(d.monthly_budget) : 'No budget' },
+    { label: 'Used', value: rp(d.usage), note: `${d.total_calls} calls` },
+    { label: 'Remaining', value: budget ? rp(d.remaining) : '-', warn: isLow(d) },
+    { label: 'PINs', value: String(d.pin_count), note: d.limited_pins ? `${d.limited_pins} limited` : null, warn: Boolean(d.limited_pins) }
+  ];
+});
+
+// Tipe panggilan untuk sebuah level, dari aturan di menu Call Types
+const levelType = (level) => (level === null || level === undefined ? null
+  : callTypes.value.find(t => t.rules.some(r => Number(r.value) === Number(level))) || null);
+
+const minutes = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
+
+// Simpan satu field PIN (description / authorization_level); gagal = muat ulang supaya tampilan sama dengan server
+const savePin = async (pin, changes) => {
+  try {
+    const { data } = await axios.put(`/master/department-pins/${pin.id}`, changes);
+    Object.assign(pin, data); // server mengembalikan nilai yang sudah dirapikan (trim, null)
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to update PIN.', 'error');
+    await fetchPins(form.value.id);
   }
 };
 
@@ -489,7 +636,7 @@ const actionMessage = computed(() => {
   const { dept, type } = pendingAction.value;
   return type === 'limit'
     ? `This lowers the CUCM authorization level of ${dept.limitable_pins} PIN(s) of ${dept.name}. Excluded PINs are skipped. Limited PINs are restored automatically on the 1st of each month.`
-    : `This sets the CUCM authorization level of ${dept.limited_pins} limited PIN(s) of ${dept.name} back to what it was before.`;
+    : `This sets the CUCM authorization level of ${dept.limited_pins} limited PIN(s) of ${dept.name} back to what it was before. A PIN whose level was changed in CUCM while limited keeps that level.`;
 });
 const runAction = async () => {
   const { dept, type } = pendingAction.value;
@@ -497,7 +644,7 @@ const runAction = async () => {
   try {
     const r = (await axios.post(`${apiBase}/${dept.id}/${type}`)).data;
     const problems = [r.not_found.length && `${r.not_found.length} not found in CUCM`, r.failed.length && `${r.failed.length} failed`].filter(Boolean);
-    showNotification([type === 'limit' ? `${r.limited} PIN limited` : `${r.restored} PIN restored`, ...problems].join(', ') + '.', problems.length ? 'error' : 'success');
+    showNotification([type === 'limit' ? `${r.limited} PIN limited` : `${r.restored} PIN restored`, ...(r.kept?.length ? [`${r.kept.length} kept at the level set in CUCM`] : []), ...problems].join(', ') + '.', problems.length ? 'error' : 'success');
     fetchProfiles();
   } catch (error) {
     console.error(`Error on ${type}:`, error);

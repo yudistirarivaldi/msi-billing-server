@@ -53,6 +53,10 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: false,
       defaultValue: 0.0000
     },
+    pin: {
+      type: DataTypes.STRING(32),
+      allowNull: true
+    },
     cmc_fac_code: {
       type: DataTypes.STRING(100),
       allowNull: true

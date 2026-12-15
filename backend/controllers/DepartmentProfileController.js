@@ -1,4 +1,4 @@
-const { fn, literal } = require('sequelize');
+const { fn, literal, QueryTypes } = require('sequelize');
 const db = require('../models');
 const { monthRange, usageByDepartment } = require('../services/departmentUsage');
 const { checkDepartments } = require('../services/departmentAlerts');
@@ -18,7 +18,7 @@ const money = (value, label) => {
   return n;
 };
 
-// Validasi body profil; access = tipe panggilan yang dibuka, rate_per_second kosong = pakai tarif prefix
+// Validasi body profil; access = rate khusus departemen per tipe panggilan (rate_per_second kosong = pakai rate tipe)
 const parseProfile = async (body) => {
   const text = (v, label, max, required) => {
     const s = String(v ?? '').trim();
@@ -30,7 +30,6 @@ const parseProfile = async (body) => {
   if (picEmail && !EMAIL_RE.test(picEmail)) throw fail(400, 'PIC email is not a valid email address');
 
   const profile = {
-    department_code: text(body.department_code, 'Kode PP', 100, true),
     name: text(body.name, 'Name', 255, true),
     pic_name: text(body.pic_name, 'PIC name', 255),
     pic_email: picEmail,
@@ -57,8 +56,13 @@ const saveAccess = (departmentId, access, transaction) => db.masterdepartmentcal
   .destroy({ where: { department_id: departmentId }, transaction })
   .then(() => db.masterdepartmentcalltype.bulkCreate(access.map(a => ({ ...a, department_id: departmentId })), { transaction }));
 
-const uniqueCodeError = (error) => (error.name === 'SequelizeUniqueConstraintError'
-  ? fail(409, 'Kode PP already exists') : error);
+// Nama departemen jadi pengenalnya, jadi tidak boleh kembar (tanpa beda huruf besar/kecil)
+const assertNameFree = async (name, exceptId, transaction) => {
+  const same = await db.masterdepartment.findOne({
+    where: db.sequelize.where(fn('lower', db.sequelize.col('name')), name.toLowerCase()), transaction
+  });
+  if (same && same.id !== exceptId) throw fail(409, 'Department name already exists');
+};
 
 exports.getProfiles = async (req, res) => {
   try {
@@ -71,7 +75,7 @@ exports.getProfiles = async (req, res) => {
     const [departments, usageRows, pinCounts] = await Promise.all([
       db.masterdepartment.findAll({
         include: [{ model: db.masterdepartmentcalltype, as: 'access', include: [{ model: db.mastercalltype, as: 'callType', attributes: ['name'] }] }],
-        order: [['department_code', 'ASC']]
+        order: [['name', 'ASC']]
       }),
       usageByDepartment(start, end),
       db.masterdepartmentpin.findAll({
@@ -90,7 +94,6 @@ exports.getProfiles = async (req, res) => {
       const used = u ? parseFloat(u.total_cost) : 0;
       return {
         id: d.id,
-        department_code: d.department_code,
         name: d.name,
         pic_name: d.pic_name,
         pic_email: d.pic_email,
@@ -129,10 +132,11 @@ exports.createProfile = async (req, res) => {
   try {
     const { profile, access } = await parseProfile(req.body);
     const id = await db.sequelize.transaction(async (transaction) => {
+      await assertNameFree(profile.name, null, transaction);
       const dept = await db.masterdepartment.create(profile, { transaction });
       await saveAccess(dept.id, access, transaction);
       return dept.id;
-    }).catch((e) => { throw uniqueCodeError(e); });
+    });
     checkDepartments(id).catch(() => {});
     res.status(201).json({ id });
   } catch (error) {
@@ -147,9 +151,10 @@ exports.updateProfile = async (req, res) => {
     await db.sequelize.transaction(async (transaction) => {
       const dept = await db.masterdepartment.findByPk(id, { transaction });
       if (!dept) throw fail(404, 'Department not found');
+      await assertNameFree(profile.name, id, transaction);
       await dept.update(profile, { transaction });
       await saveAccess(id, access, transaction);
-    }).catch((e) => { throw uniqueCodeError(e); });
+    });
     // Jatah atau batas yang berubah bisa langsung memicu (atau mereset) email threshold
     checkDepartments(id).catch(() => {});
     res.json({ id });
@@ -179,14 +184,40 @@ const parsePins = (text) => {
   return { pins: [...pins], bad };
 };
 
+// Daftar PIN departemen + pemilik (dari menu Users) + pemakaian periode: panggilan, durasi, biaya total dan per tipe panggilan.
 exports.getPins = async (req, res) => {
   try {
+    const now = new Date();
+    const month = parseInt(req.query.month, 10) || now.getMonth() + 1;
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+    if (month < 1 || month > 12) throw fail(400, 'month must be 1-12');
+    const { start, end } = monthRange(month, year);
+
     const pins = await db.masterdepartmentpin.findAll({
       where: { department_id: req.params.id },
-      attributes: ['id', 'pin', 'is_excluded', 'is_limited'],
-      order: [['pin', 'ASC']]
+      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited'],
+      order: [['pin', 'ASC']],
+      raw: true
     });
-    res.json(pins);
+    const [owners, usage] = await Promise.all([
+      db.masterusersextension.findAll({ where: { pin: pins.map(p => p.pin) }, attributes: ['pin', 'name'], raw: true }),
+      db.sequelize.query(
+        `SELECT pin, call_type, COUNT(*) AS calls, SUM(duration) AS duration, SUM(cost) AS cost
+         FROM calls_processed WHERE pin IN (:pins) AND normalized_time BETWEEN :start AND :end GROUP BY pin, call_type`,
+        { replacements: { pins: pins.length ? pins.map(p => p.pin) : [''], start, end }, type: QueryTypes.SELECT })
+    ]);
+    const ownerOf = new Map(owners.map(o => [o.pin, o.name]));
+    res.json(pins.map((p) => {
+      const rows = usage.filter(u => u.pin === p.pin);
+      return {
+        ...p,
+        owner_name: ownerOf.get(p.pin) || null,
+        calls: rows.reduce((n, r) => n + parseInt(r.calls, 10), 0),
+        duration: rows.reduce((n, r) => n + parseInt(r.duration, 10), 0),
+        cost: rows.reduce((n, r) => n + parseFloat(r.cost), 0),
+        by_type: rows.map(r => ({ call_type: r.call_type, calls: parseInt(r.calls, 10), duration: parseInt(r.duration, 10), cost: parseFloat(r.cost) }))
+      };
+    }));
   } catch (error) {
     sendError(res, error);
   }
@@ -208,7 +239,15 @@ exports.addPins = async (req, res) => {
     });
     const taken = new Map(existing.map(p => [p.pin, p]));
     const fresh = pins.filter(p => !taken.has(p));
-    await db.masterdepartmentpin.bulkCreate(fresh.map(pin => ({ pin, department_id: id })), { ignoreDuplicates: true });
+    // Deskripsi FAC (authCodeDescription) diisi nama user pemilik PIN kalau sudah ada
+    const owners = await db.masterusersextension.findAll({ where: { pin: fresh }, attributes: ['pin', 'name'], raw: true });
+    const nameOf = new Map(owners.map(o => [o.pin, o.name]));
+    await db.masterdepartmentpin.bulkCreate(fresh.map(pin => ({ pin, department_id: id, description: nameOf.get(pin) || null })), { ignoreDuplicates: true });
+    // Panggilan yang sudah masuk sebelum PIN didaftarkan ikut ditautkan ke departemen ini
+    if (fresh.length) {
+      await db.sequelize.query('UPDATE calls_processed SET department_id = :id WHERE pin IN (:pins) AND department_id IS NULL',
+        { replacements: { id, pins: fresh } });
+    }
 
     res.json({
       added: fresh.length,
@@ -222,10 +261,27 @@ exports.addPins = async (req, res) => {
 
 exports.updatePin = async (req, res) => {
   try {
-    if (typeof req.body.is_excluded !== 'boolean') throw fail(400, 'is_excluded must be true or false');
-    const [count] = await db.masterdepartmentpin.update({ is_excluded: req.body.is_excluded }, { where: { id: req.params.id } });
+    // Hanya field yang dikirim yang diubah
+    const { is_excluded, description, authorization_level } = req.body;
+    const changes = {};
+    if (is_excluded !== undefined) {
+      if (typeof is_excluded !== 'boolean') throw fail(400, 'is_excluded must be true or false');
+      changes.is_excluded = is_excluded;
+    }
+    if (description !== undefined) {
+      const text = String(description ?? '').trim();
+      if (text.length > 100) throw fail(400, 'Description is at most 100 characters');
+      changes.description = text || null;
+    }
+    if (authorization_level !== undefined) {
+      const raw = authorization_level === null || authorization_level === '' ? null : Number(authorization_level);
+      if (raw !== null && !(Number.isInteger(raw) && raw >= 0 && raw <= 255)) throw fail(400, 'Authorization level must be a whole number from 0 to 255');
+      changes.authorization_level = raw;
+    }
+    if (Object.keys(changes).length === 0) throw fail(400, 'Nothing to update');
+    const [count] = await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
     if (!count) throw fail(404, 'PIN not found');
-    res.json({ id: req.params.id, is_excluded: req.body.is_excluded });
+    res.json({ id: req.params.id, ...changes });
   } catch (error) {
     sendError(res, error);
   }

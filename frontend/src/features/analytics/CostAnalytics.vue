@@ -141,7 +141,7 @@
               </p>
               <div class="flex gap-2 mt-2">
                 <span class="px-2.5 py-0.5 bg-[#D72821]/10 text-[#D72821] rounded-md text-[9px] font-bold tracking-wider uppercase">
-                  EXT: {{ selectedSpender.user?.extension || 'N/A' }}
+                  PIN: {{ selectedSpender.user?.pin || 'N/A' }}
                 </span>
               </div>
             </div>

@@ -204,7 +204,7 @@ const fetchInvoice = async () => {
 
 const getName = (item) => {
   if (currentType.value === 'user') return item.user?.name || `Ext ${item.caller_extension}`;
-  if (currentType.value === 'cost-center') return item.cost_center ? `${item.cost_center_code} - ${item.cost_center}` : 'Unassigned';
+  if (currentType.value === 'cost-center') return item.cost_center || 'Unassigned';
   return item.department || 'Unassigned';
 };
 

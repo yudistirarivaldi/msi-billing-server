@@ -4,12 +4,6 @@ const MasterDataController = require('../controllers/MasterDataController');
 const DepartmentProfileController = require('../controllers/DepartmentProfileController');
 const AccountController = require('../controllers/AccountController');
 
-// --- Master Tariff Routes ---
-router.get('/tariffs', MasterDataController.getTariffs);
-router.post('/tariffs', MasterDataController.createTariff);
-router.put('/tariffs/:id', MasterDataController.updateTariff);
-router.delete('/tariffs/:id', MasterDataController.deleteTariff);
-
 // --- Master Call Types Routes ---
 router.get('/call-types', MasterDataController.getCallTypes);
 router.post('/call-types', MasterDataController.createCallType);

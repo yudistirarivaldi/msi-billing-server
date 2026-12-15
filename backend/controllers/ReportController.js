@@ -63,7 +63,7 @@ class ReportController {
                 include: [{
                     model: MasterUsersExtension,
                     as: 'user',
-                    attributes: ['name', 'extension'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
+                    attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
                 }],
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] }
@@ -118,7 +118,6 @@ class ReportController {
             const report = await CallsProcessed.findAll({
                 attributes: [
                     [col('user->team.id'), 'team_id'],
-                    [col('user->team.team_code'), 'cost_center_code'],
                     [col('user->team.name'), 'cost_center'],
                     [fn('SUM', col('duration')), 'total_duration'],
                     [fn('SUM', col('cost')), 'total_cost'],
@@ -133,7 +132,7 @@ class ReportController {
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] }
                 },
-                group: [col('user->team.id'), col('user->team.team_code'), col('user->team.name')],
+                group: [col('user->team.id'), col('user->team.name')],
                 order: [[fn('SUM', col('cost')), 'DESC']]
             });
 
@@ -177,7 +176,9 @@ class ReportController {
                     const u = await MasterUsersExtension.findByPk(id, { include: [{ model: MasterTeam, as: 'team', include: [{ model: MasterDepartment, as: 'department' }] }] });
                     if (!u) return res.status(404).json({ success: false, message: 'User not found' });
                     filter = { user_id: id };
-                    entity = { name: u.name, code: u.extension, extension: u.extension, team: u.team?.name || null, department: u.team?.department?.name || null };
+                    // Departemen user mengikuti departemen PIN-nya di Dept Profiles
+                    const pinDept = u.pin ? await require('../models').masterdepartmentpin.findOne({ where: { pin: u.pin }, include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }) : null;
+                    entity = { name: u.name || `PIN ${u.pin}`, code: u.pin, pin: u.pin, team: u.team?.name || null, department: pinDept?.department?.name || u.team?.department?.name || null };
                 }
             } else if (id === 'unassigned') {
                 filter = { [Op.or]: [{ user_id: null }, { '$user.team_id$': null }] };
@@ -187,12 +188,12 @@ class ReportController {
                 const d = await MasterDepartment.findByPk(id);
                 if (!d) return res.status(404).json({ success: false, message: 'Department not found' });
                 filter = { [Op.or]: [{ department_id: id }, { department_id: null, '$user.team.department_id$': id }] };
-                entity = { name: d.name, code: d.department_code };
+                entity = { name: d.name };
             } else {
                 const t = await MasterTeam.findByPk(id, { include: [{ model: MasterDepartment, as: 'department' }] });
                 if (!t) return res.status(404).json({ success: false, message: 'Cost center not found' });
                 filter = { '$user.team_id$': id };
-                entity = { name: t.name, code: t.team_code, department: t.department?.name || null };
+                entity = { name: t.name, department: t.department?.name || null };
             }
 
             const where = { ...filter, normalized_time: { [Op.between]: [startDate, endDate] } };
@@ -257,7 +258,7 @@ class ReportController {
                 include: [{
                     model: MasterUsersExtension,
                     as: 'user',
-                    attributes: ['name', 'extension'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
+                    attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
                 }],
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] },
@@ -268,7 +269,19 @@ class ReportController {
                 limit: parseInt(limit)
             });
 
-            res.json({ success: true, period: { startDate, endDate }, data: report });
+            // Departemen pemilik PIN (Dept Profiles); tanpa itu dashboard menampilkan "NO DEPT"
+            const pins = await require('../models').masterdepartmentpin.findAll({
+                where: { pin: report.map(r => r.user?.pin).filter(Boolean) },
+                include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }]
+            });
+            const deptOf = new Map(pins.map(p => [p.pin, p.department.name]));
+            const data = report.map(r => {
+                const row = r.toJSON();
+                if (row.user) row.user.department = deptOf.get(row.user.pin) || row.user.team?.department?.name || null;
+                return row;
+            });
+
+            res.json({ success: true, period: { startDate, endDate }, data });
         } catch (error) {
             res.status(500).json({ success: false, message: error.message });
         }
@@ -299,15 +312,6 @@ class ReportController {
                 endDate = new Date(parseInt(sYear), parseInt(sMonth), 0, 23, 59, 59);
             }
 
-            // Menarik semua data master user extension untuk mencocokkan nama nomor tujuan (destination_number)
-            const allUsers = await MasterUsersExtension.findAll({
-                attributes: ['extension', 'name']
-            });
-            const extToNameMap = {};
-            allUsers.forEach(u => {
-                extToNameMap[u.extension] = u.name;
-            });
-
             // Melakukan query untuk mengambil semua riwayat panggilan yang dilakukan oleh user tersebut dalam rentang tanggal
             const calls = await CallsProcessed.findAll({
                 where: {
@@ -321,7 +325,7 @@ class ReportController {
                     {
                         model: MasterUsersExtension,
                         as: 'user',
-                        attributes: ['name', 'extension'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
+                        attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
                     },
                     // Menyatukan model CdrRaw untuk mendapatkan origination dan disconnect timestamp asli dari Cisco CUCM
                     {
@@ -354,13 +358,10 @@ class ReportController {
                     ringingDuration = Math.max(0, Math.round((disconnectTime - dialTime) / 1000));
                 }
 
-                // Mendapatkan nama dari extension tujuan panggilan jika ada di database
-                const destName = extToNameMap[data.destination_number] || null;
 
                 // Menyusun kembali payload response yang akan dikirim ke client
                 return {
                     ...data,
-                    destination_name: destName,
                     timeline: {
                         dial_time: dialTime ? dialTime.toISOString() : null,
                         connect_time: connectTime ? connectTime.toISOString() : null,
@@ -454,7 +455,7 @@ class ReportController {
                     {
                         model: MasterUsersExtension,
                         as: 'user',
-                        attributes: ['name', 'extension']
+                        attributes: ['name', 'pin']
                     },
                     // Gabungkan dengan data CdrRaw mentah untuk mendapatkan timestamp presisi
                     {
@@ -581,7 +582,7 @@ class ReportController {
                     {
                         model: MasterUsersExtension,
                         as: 'user',
-                        attributes: ['name', 'extension']
+                        attributes: ['name', 'pin']
                     },
                     // Gabungkan dengan data CdrRaw mentah untuk mendapatkan kode pemutusan panggilan & timeline
                     {
@@ -596,15 +597,6 @@ class ReportController {
                         ]
                     }
                 ]
-            });
-
-            // Menarik semua data master user extension untuk mencocokkan nama nomor tujuan (destination_number)
-            const allUsers = await MasterUsersExtension.findAll({
-                attributes: ['extension', 'name']
-            });
-            const extToNameMap = {};
-            allUsers.forEach(u => {
-                extToNameMap[u.extension] = u.name;
             });
 
             // Map data untuk menyematkan deskripsi error & timeline panggilan
@@ -628,13 +620,10 @@ class ReportController {
                     ringingDuration = Math.max(0, Math.round((disconnectTime - dialTime) / 1000));
                 }
 
-                // Mendapatkan nama dari extension tujuan panggilan jika ada di database
-                const destName = extToNameMap[data.destination_number] || null;
 
                 // Kembalikan objek data yang lengkap dengan detail timeline & deskripsi error
                 return {
                     ...data,
-                    destination_name: destName,
                     error_description: getCucmCauseDescription(cause),
                     timeline: {
                         dial_time: dialTime ? dialTime.toISOString() : null,
@@ -673,7 +662,7 @@ class ReportController {
                     {
                         model: MasterUsersExtension,
                         as: 'user',
-                        attributes: ['name', 'extension'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
+                        attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
                     },
                     // Gabungkan dengan data CdrRaw mentah untuk mendapatkan data timeline
                     {
@@ -688,15 +677,6 @@ class ReportController {
                         ]
                     }
                 ]
-            });
-
-            // Menarik semua data master user extension untuk mencocokkan nama nomor tujuan (destination_number)
-            const allUsers = await MasterUsersExtension.findAll({
-                attributes: ['extension', 'name']
-            });
-            const extToNameMap = {};
-            allUsers.forEach(u => {
-                extToNameMap[u.extension] = u.name;
             });
 
             // Map data untuk menyematkan deskripsi & timeline panggilan
@@ -722,13 +702,10 @@ class ReportController {
                 const seconds = data.duration % 60;
                 const durationFormatted = `${minutes}m ${seconds}s`;
 
-                // Mendapatkan nama dari extension tujuan panggilan jika ada di database
-                const destName = extToNameMap[data.destination_number] || null;
 
                 // Kembalikan objek data yang lengkap dengan detail timeline & deskripsi durasi
                 return {
                     ...data,
-                    destination_name: destName,
                     duration_formatted: durationFormatted,
                     timeline: {
                         dial_time: dialTime ? dialTime.toISOString() : null,
@@ -778,7 +755,7 @@ class ReportController {
                 limit,
                 offset: (page - 1) * limit,
                 order: [['normalized_time', 'DESC'], ['id', 'DESC']],
-                include: [{ model: MasterUsersExtension, as: 'user', attributes: ['name', 'extension'], required: false }]
+                include: [{ model: MasterUsersExtension, as: 'user', attributes: ['name', 'pin'], required: false }]
             });
 
             res.json({ success: true, data: rows, total: count, page, limit });

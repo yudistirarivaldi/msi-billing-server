@@ -53,6 +53,15 @@
       </router-link>
 
       <router-link
+        to="/department-profiles"
+        class="nav-link group"
+        active-class="active"
+      >
+        <LayoutGrid class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Dept Profiles</span>
+      </router-link>
+
+      <router-link
         to="/call-logs"
         class="nav-link group"
         active-class="active"
@@ -92,30 +101,12 @@
       </router-link>
 
       <router-link 
-        to="/master-tariffs"
-        class="nav-link group"
-        active-class="active"
-      >
-        <Banknote class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Tariffs</span>
-      </router-link>
-
-      <router-link 
         to="/master-departments"
         class="nav-link group"
         active-class="active"
       >
         <Network class="w-5 h-5 flex-shrink-0" /> 
         <span class="whitespace-nowrap">Departments</span>
-      </router-link>
-
-      <router-link 
-        to="/department-profiles"
-        class="nav-link group"
-        active-class="active"
-      >
-        <LayoutGrid class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Dept Profiles</span>
       </router-link>
 
       <router-link 
@@ -173,7 +164,7 @@
 </template>
 
 <script setup>
-import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Banknote, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, ChevronDown } from 'lucide-vue-next';
+import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, ChevronDown } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';

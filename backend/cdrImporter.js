@@ -345,7 +345,7 @@ async function processFile(filePath) {
                 ${escapeSqlString(cleanString(row.huntPilotPattern))}, 
                 '${JSON.stringify(row).replace(/'/g, "''")}', NOW(), NOW()
               ) 
-              ON CONFLICT ("globalCallId") DO NOTHING
+              ON CONFLICT ("pkid") DO NOTHING
               RETURNING id;
             `;
             
@@ -354,7 +354,7 @@ async function processFile(filePath) {
               transaction: rowTx
             });
             
-            // Di Postgres, hasil query INSERT RETURNING ada di results[0][0].id; kosong berarti globalCallId sudah ada (file dikirim ulang)
+            // Di Postgres, hasil query INSERT RETURNING ada di results[0][0].id; kosong berarti pkid sudah ada (file dikirim ulang)
             const cdrRawId = results[0][0]?.id;
             
             if (!cdrRawId) {

@@ -1,22 +1,26 @@
 const log = require('../logger').child({ label: 'QUOTA' });
 const db = require('../models');
-const cucmService = require('../services/cucmService');
+const { limitPin, restorePin, limitedPins } = require('../services/facLimit');
 const { Op, fn, col } = require('sequelize');
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
 // Dua daftar, dihitung langsung dari data bulan ini:
-// overQuota = pemakaian >= kuota dan belum diblok, blocked = telepon sedang dibatasi.
+// overQuota = pemakaian >= kuota dan belum diblok, blocked = PIN sedang dibatasi (level FAC diturunkan).
 exports.getOverview = async (req, res) => {
     try {
         const now = new Date();
         const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
         const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
+        const limited = await limitedPins();
         const users = await db.masterusersextension.findAll({
-            where: { [Op.or]: [{ monthly_quota: { [Op.gt]: 0 } }, { is_restricted: true }] },
-            attributes: ['id', 'name', 'extension', 'device_name', 'monthly_quota', 'is_restricted'],
-            include: [{ model: db.masterteam, as: 'team', attributes: ['name'], include: [{ model: db.masterdepartment, as: 'department', attributes: ['name'] }] }],
+            where: { [Op.or]: [{ monthly_quota: { [Op.gt]: 0 } }, { pin: [...limited] }] },
+            attributes: ['id', 'name', 'pin', 'monthly_quota', [db.sequelize.literal(`(
+                SELECT d."name" FROM "master_department_pins" AS p
+                JOIN "master_departments" AS d ON d."id" = p."department_id"
+                WHERE p."pin" = "masterusersextension"."pin"
+            )`), 'department_name']],
             order: [['name', 'ASC']]
         });
 
@@ -27,12 +31,12 @@ exports.getOverview = async (req, res) => {
         }) : [];
         const usageById = Object.fromEntries(usage.map(r => [r.user_id, parseFloat(r.total_cost) || 0]));
 
-        const rows = users.map(u => ({ ...u.toJSON(), current_usage: usageById[u.id] || 0 }));
+        const rows = users.map(u => ({ ...u.toJSON(), is_blocked: limited.has(u.pin), current_usage: usageById[u.id] || 0 }));
         res.json({
             success: true,
             data: {
-                overQuota: rows.filter(u => !u.is_restricted && u.current_usage >= parseFloat(u.monthly_quota)).sort((a, b) => b.current_usage - a.current_usage),
-                blocked: rows.filter(u => u.is_restricted)
+                overQuota: rows.filter(u => !u.is_blocked && u.current_usage >= parseFloat(u.monthly_quota)).sort((a, b) => b.current_usage - a.current_usage),
+                blocked: rows.filter(u => u.is_blocked)
             }
         });
     } catch (error) {
@@ -41,25 +45,20 @@ exports.getOverview = async (req, res) => {
     }
 };
 
-// Satu-satunya tempat CUCM disentuh. is_restricted hanya berubah kalau CUCM berhasil.
+// Block = turunkan level FAC PIN user, unblock = kembalikan level terakhir. Status ada di baris PIN, hanya berubah kalau CUCM berhasil.
 const setRestriction = (restrict) => async (req, res) => {
     const action = restrict ? 'block' : 'unblock';
     try {
         const user = await db.masterusersextension.findByPk(req.params.id);
         if (!user) return fail(res, 404, 'User not found');
-        if (user.is_restricted === restrict) return fail(res, 409, `${user.name} is already ${restrict ? 'blocked' : 'unblocked'}`);
-        if (!user.device_name) return fail(res, 400, `${user.name} has no device name, set it in Master Users first`);
-        if (!cucmService.isConfigured()) return fail(res, 503, 'CUCM is not configured on this server');
+        if (!user.pin) return fail(res, 400, `${user.name} has no PIN, set it in Master Users first`);
 
-        log.info(`${action} ${user.name} (${user.device_name}) by ${req.user?.username}`);
-        const ok = restrict ? await cucmService.restrictDevice(user.device_name) : await cucmService.unrestrictDevice(user.device_name);
-        if (!ok) return fail(res, 502, `CUCM did not accept the change for ${user.device_name}. Check the server log.`);
-
-        await user.update({ is_restricted: restrict });
+        log.info(`${action} ${user.name} (PIN ${user.pin}) by ${req.user?.username}`);
+        await (restrict ? limitPin : restorePin)(user.pin);
         res.json({ success: true });
     } catch (error) {
         log.error(`Error in ${action}: ${error.stack || error}`);
-        fail(res, 500, error.message);
+        fail(res, error.status || 500, error.message);
     }
 };
 

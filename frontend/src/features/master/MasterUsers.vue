@@ -25,7 +25,7 @@
         </div>
         <div class="relative w-64">
           <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-3 h-3 text-[#D72821]" />
-          <input v-model="searchQuery" type="text" placeholder="Search user or extension..." class="w-full bg-white dark:bg-white/5 border border-[#D72821]/30 dark:border-white/10 rounded-xl py-2 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:border-[#D72821] transition-all shadow-sm" />
+          <input v-model="searchQuery" type="text" placeholder="Search PIN or name..." class="w-full bg-white dark:bg-white/5 border border-[#D72821]/30 dark:border-white/10 rounded-xl py-2 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:border-[#D72821] transition-all shadow-sm" />
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -33,9 +33,9 @@
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
               <th class="p-4 pl-8 w-12">#</th>
-              <th class="p-4">Extension</th>
+              <th class="p-4">PIN</th>
               <th class="p-4">Name</th>
-              <th class="p-4">Department & Team</th>
+              <th class="p-4">Department</th>
               <th class="p-4 min-w-[200px]">Quota Usage</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
@@ -43,32 +43,13 @@
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="(user, index) in paginatedUsers" :key="user.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
               <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + index + 1 }}</td>
-              <td class="p-4">
-                <div class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
-                  <span class="text-[9px] font-black text-slate-600 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ user.extension }}</span>
-                </div>
-              </td>
-              <td class="p-4">
-                <div class="flex items-center gap-4">
-                  <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
-                    {{ user.name.substring(0, 1).toUpperCase() }}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-sm font-black text-[#D72821] truncate">{{ user.name }}</div>
-                  </div>
-                </div>
-              </td>
-              <td class="p-4 text-sm text-slate-600 dark:text-slate-400 font-bold uppercase tracking-widest text-[9px]">
-                <div v-if="user.team" class="flex flex-col gap-0.5">
-                  <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.team.department ? user.team.department.name : '-' }}</span>
-                  <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Team: {{ user.team.name }}</span>
-                </div>
-                <span v-else class="text-slate-600 dark:text-slate-400">-</span>
-              </td>
+              <td class="p-4 text-sm font-black text-[#D72821] tabular-nums">{{ user.pin || '-' }}</td>
+              <td class="p-4 text-sm font-bold text-slate-700 dark:text-slate-300">{{ user.name || '-' }}</td>
+              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.department_name || '-' }}</td>
               <td class="p-4">
                 <div class="flex flex-col gap-1.5 w-full">
                   <div class="flex justify-between text-[10px] font-bold">
-                    <span :class="user.is_restricted ? 'text-[#D72821]' : 'text-slate-600 dark:text-slate-400'">
+                    <span :class="user.is_blocked ? 'text-[#D72821]' : 'text-slate-600 dark:text-slate-400'">
                       Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}
                     </span>
                     <span class="text-slate-600 dark:text-slate-400">Rp {{ parseFloat(user.monthly_quota || 0).toLocaleString('id-ID') }}</span>
@@ -76,13 +57,13 @@
                   <div class="h-1.5 w-full bg-slate-100 dark:bg-white/5 rounded-full overflow-hidden flex relative">
                     <div 
                       class="h-full rounded-full transition-all duration-500"
-                      :class="user.is_restricted ? 'bg-[#D72821]' : (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1) > 0.8 ? 'bg-orange-500' : 'bg-emerald-500')"
+                      :class="user.is_blocked ? 'bg-[#D72821]' : (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1) > 0.8 ? 'bg-orange-500' : 'bg-emerald-500')"
                       :style="{ width: Math.min(100, (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1)) * 100) + '%' }"
                     ></div>
                   </div>
-                  <div v-if="user.is_restricted" class="flex items-center gap-1 mt-0.5">
+                  <div v-if="user.is_blocked" class="flex items-center gap-1 mt-0.5">
                     <Lock class="w-3 h-3 text-[#D72821]" />
-                    <span class="text-[9px] font-black text-[#D72821] uppercase tracking-wider">Restricted</span>
+                    <span class="text-[9px] font-black text-[#D72821] uppercase tracking-wider">Blocked</span>
                   </div>
                 </div>
               </td>
@@ -150,55 +131,13 @@
         </div>
         <form @submit.prevent="saveUser" class="p-6 space-y-5">
           <div>
-            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Name</label>
-            <input v-model="form.name" type="text" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">PIN</label>
+            <input v-model="form.pin" type="text" inputmode="numeric" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+            <p class="mt-1.5 text-[11px] text-slate-500">FAC code from CUCM. The department follows the department this PIN is listed under in Dept Profiles.</p>
           </div>
           <div>
-            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Extension</label>
-            <input v-model="form.extension" type="text" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-          </div>
-          <div>
-            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Team</label>
-            <div class="relative" v-click-outside="() => showTeamDropdown = false">
-              <div 
-                @click="showTeamDropdown = !showTeamDropdown" 
-                class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all cursor-pointer flex justify-between items-center"
-                :class="form.team_id ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'"
-              >
-                <span class="truncate">{{ selectedTeamName || 'Select Team' }}</span>
-                <ChevronRight class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-90': showTeamDropdown }" />
-              </div>
-              
-              <div v-if="showTeamDropdown" class="dropdown-bg absolute z-50 w-full mt-2 bg-[#1a1a1a] border border-white/10 rounded-xl shadow-xl max-h-60 overflow-hidden flex flex-col">
-                <div class="dropdown-bg p-2 border-b border-white/5 sticky top-0 bg-[#1a1a1a] z-10">
-                  <div class="relative">
-                    <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500" />
-                    <input 
-                      v-model="teamSearchQuery" 
-                      type="text" 
-                      placeholder="Search team..." 
-                      class="dropdown-search w-full bg-white/5 border border-white/10 rounded-lg py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-[#D72821] transition-all"
-                      @click.stop
-                    />
-                  </div>
-                </div>
-                <div class="overflow-y-auto p-1 flex-1">
-                  <div 
-                    v-for="team in filteredTeamsDropdown" 
-                    :key="team.id"
-                    @click="selectTeam(team)"
-                    class="dropdown-item px-3 py-2 text-xs text-slate-300 hover:bg-white/5 hover:text-white rounded-lg cursor-pointer transition-colors flex items-center justify-between group"
-                    :class="{'bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821]/20 hover:text-[#D72821] dark:hover:text-[#D72821]': form.team_id === team.id}"
-                  >
-                    <span class="truncate"><span class="text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{team.team_code}}</span>{{ team.name }}</span>
-                    <CheckCircle2 v-if="form.team_id === team.id" class="w-3 h-3 text-[#D72821]" />
-                  </div>
-                  <div v-if="filteredTeamsDropdown.length === 0" class="p-4 text-center text-xs text-slate-500">
-                    No teams found.
-                  </div>
-                </div>
-              </div>
-            </div>
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Name (optional)</label>
+            <input v-model="form.name" type="text" class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Monthly Quota (Rp)</label>
@@ -231,52 +170,9 @@ import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 
 const apiBase = '/master/users';
-const teamApi = '/master/teams';
 const users = ref([]);
-const teams = ref([]);
 const showModal = ref(false);
-const form = ref({ id: null, name: '', extension: '', team_id: null, monthly_quota: 0 });
-
-const showTeamDropdown = ref(false);
-const teamSearchQuery = ref('');
-
-const filteredTeamsDropdown = computed(() => {
-  if (!teamSearchQuery.value) return teams.value;
-  const q = teamSearchQuery.value.toLowerCase();
-  return teams.value.filter(t => 
-    t.team_code.toLowerCase().includes(q) || 
-    t.name.toLowerCase().includes(q)
-  );
-});
-
-const selectedTeamName = computed(() => {
-  if (!form.value.team_id) return '';
-  const team = teams.value.find(t => t.id === form.value.team_id);
-  return team ? `${team.team_code} - ${team.name}` : '';
-});
-
-const selectTeam = (team) => {
-  form.value.team_id = team.id;
-  showTeamDropdown.value = false;
-  teamSearchQuery.value = '';
-};
-
-// Simple click-outside directive simulation for Vue script setup
-import { onBeforeUnmount } from 'vue';
-const vClickOutside = {
-  mounted(el, binding) {
-    el.clickOutsideEvent = function(event) {
-      if (!(el === event.target || el.contains(event.target))) {
-        binding.value(event);
-      }
-    };
-    document.body.addEventListener('click', el.clickOutsideEvent);
-  },
-  unmounted(el) {
-    document.body.removeEventListener('click', el.clickOutsideEvent);
-  }
-};
-
+const form = ref({ id: null, pin: '', name: '', monthly_quota: 0 });
 
 const notification = ref(null);
 const showNotification = (message, type = 'success') => {
@@ -292,8 +188,8 @@ const filteredUsers = computed(() => {
   if (!searchQuery.value) return users.value;
   const q = searchQuery.value.toLowerCase();
   return users.value.filter(u => 
-    String(u.extension).toLowerCase().includes(q) || 
-    String(u.name).toLowerCase().includes(q)
+    String(u.pin ?? '').toLowerCase().includes(q) || 
+    String(u.name ?? '').toLowerCase().includes(q)
   );
 });
 
@@ -330,29 +226,19 @@ const fetchUsers = async () => {
   }
 };
 
-const fetchTeams = async () => {
-  try {
-    const res = await axios.get(teamApi, { withCredentials: true });
-    // Filter to only show teams (level 3) or show all depending on preference
-    teams.value = res.data;
-  } catch (error) {
-    console.error('Error fetching Kode PPs:', error);
-  }
-};
-
 const openModal = (user = null) => {
   if (user) {
-    form.value = { ...user };
+    form.value = { id: user.id, pin: user.pin || '', name: user.name || '', monthly_quota: user.monthly_quota };
   } else {
-    form.value = { id: null, extension: '', name: '', team_id: null, monthly_quota: 0 };
+    form.value = { id: null, pin: '', name: '', monthly_quota: 0 };
   }
   showModal.value = true;
 };
 
 const saveUser = async () => {
   try {
-    if (!form.value.name || !form.value.extension || !form.value.team_id) {
-      showNotification('Please fill in all required fields.', 'error');
+    if (!form.value.pin) {
+      showNotification('PIN is required.', 'error');
       return;
     }
 
@@ -402,7 +288,6 @@ const executeDelete = async () => {
 
 onMounted(() => {
   fetchUsers();
-  fetchTeams();
 });
 </script>
 

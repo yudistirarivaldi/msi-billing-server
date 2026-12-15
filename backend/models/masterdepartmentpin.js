@@ -12,9 +12,12 @@ module.exports = (sequelize, DataTypes) => {
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     pin: { type: DataTypes.STRING(32), allowNull: false, unique: true },
     department_id: { type: DataTypes.UUID, allowNull: false },
+    description: { type: DataTypes.STRING(100), allowNull: true },
+    authorization_level: { type: DataTypes.INTEGER, allowNull: true },
     is_excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     is_limited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
-    original_level: { type: DataTypes.INTEGER, allowNull: true }
+    original_level: { type: DataTypes.INTEGER, allowNull: true },
+    limited_level: { type: DataTypes.INTEGER, allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartmentpin',

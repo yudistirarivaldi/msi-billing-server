@@ -4,7 +4,7 @@
       <div class="mb-6 flex items-center justify-between gap-4">
         <div>
           <h4 class="text-xl font-black text-[#D72821] tracking-tight">Over quota this month</h4>
-          <p class="mt-1 text-xs text-slate-500">Block restricts the phone in CUCM. Leave a user here to keep their phone as it is.</p>
+          <p class="mt-1 text-xs text-slate-500">Block lowers the FAC level of the user's PIN in CUCM. Leave a user here to keep their calling rights as they are.</p>
         </div>
         <span class="shrink-0 rounded-full bg-[#D72821] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-white">{{ overQuota.length }} users</span>
       </div>
@@ -12,9 +12,9 @@
       <div class="space-y-3">
         <div v-for="u in overQuota" :key="u.id" class="flex flex-col gap-4 rounded-[2rem] border border-[#D72821]/20 p-5 md:flex-row md:items-center md:justify-between">
           <div class="min-w-0 md:w-1/3">
-            <p class="truncate text-sm font-black text-[#D72821]">{{ u.name }}</p>
+            <p class="truncate text-sm font-black text-[#D72821]">{{ u.name || `PIN ${u.pin}` }}</p>
             <p class="truncate text-[10px] font-bold uppercase tracking-widest text-slate-500">
-              Ext {{ u.extension }} · {{ u.team?.department?.name || 'No department' }}
+              PIN {{ u.pin }} · {{ u.department_name || 'No department' }}
             </p>
           </div>
 
@@ -45,9 +45,9 @@
       <div class="space-y-3">
         <div v-for="u in blocked" :key="u.id" class="flex flex-col gap-3 rounded-[2rem] border border-slate-200 p-5 md:flex-row md:items-center md:justify-between">
           <div class="min-w-0 md:w-1/3">
-            <p class="truncate text-sm font-black text-slate-800">{{ u.name }}</p>
+            <p class="truncate text-sm font-black text-slate-800">{{ u.name || `PIN ${u.pin}` }}</p>
             <p class="truncate text-[10px] font-bold uppercase tracking-widest text-slate-500">
-              Ext {{ u.extension }} · {{ u.team?.department?.name || 'No department' }}
+              PIN {{ u.pin }} · {{ u.department_name || 'No department' }}
             </p>
           </div>
           <p class="text-xs font-black tabular-nums text-slate-600 md:w-1/3">
@@ -67,10 +67,10 @@
 
     <ConfirmModal
       :show="!!confirm"
-      :title="confirm?.kind === 'block' ? 'Block this phone?' : 'Unblock this phone?'"
+      :title="confirm?.kind === 'block' ? 'Block this PIN?' : 'Unblock this PIN?'"
       :message="confirm?.kind === 'block'
-        ? `${confirm.user.name}'s phone will be restricted in CUCM right away.`
-        : `${confirm?.user.name}'s phone will go back to normal calling rights in CUCM.`"
+        ? `${confirm.user.name}'s PIN will drop to the limit level in CUCM right away.`
+        : `${confirm?.user.name}'s PIN will go back to its last level in CUCM.`"
       :confirm-text="confirm?.kind === 'block' ? 'Block' : 'Unblock'"
       :is-loading="!!busy"
       @confirm="runConfirmed"

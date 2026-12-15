@@ -6,7 +6,6 @@ import InvoiceEngine from '../features/invoice/InvoiceEngine.vue';
 import CostAnalytics from '../features/analytics/CostAnalytics.vue';
 import CallLogs from '../features/calls/CallLogs.vue';
 import ImportMonitor from '../features/imports/ImportMonitor.vue';
-import MasterTariffs from '../features/master/MasterTariffs.vue';
 import MasterUsers from '../features/master/MasterUsers.vue';
 import MasterDepartments from '../features/master/MasterDepartments.vue';
 import MasterTeams from '../features/master/MasterTeams.vue';
@@ -49,12 +48,6 @@ const routes = [
     path: '/import-monitor',
     name: 'ImportMonitor',
     component: ImportMonitor,
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/master-tariffs',
-    name: 'MasterTariffs',
-    component: MasterTariffs,
     meta: { requiresAuth: true }
   },
   {

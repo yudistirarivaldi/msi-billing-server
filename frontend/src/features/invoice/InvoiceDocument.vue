@@ -31,7 +31,8 @@
             <p class="mt-1 text-lg font-black">{{ doc.entity.name }}</p>
             <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs text-slate-700">
               <template v-if="doc.type === 'user'">
-                <dt class="text-slate-500">Extension</dt><dd>{{ doc.entity.extension }}</dd>
+                <template v-if="doc.entity.pin"><dt class="text-slate-500">PIN</dt><dd>{{ doc.entity.pin }}</dd></template>
+                <template v-else-if="doc.entity.extension"><dt class="text-slate-500">Extension</dt><dd>{{ doc.entity.extension }}</dd></template>
                 <template v-if="doc.entity.team"><dt class="text-slate-500">Cost Center</dt><dd>{{ doc.entity.team }}</dd></template>
                 <template v-if="doc.entity.department"><dt class="text-slate-500">Department</dt><dd>{{ doc.entity.department }}</dd></template>
               </template>
@@ -128,7 +129,7 @@
           </section>
 
           <footer class="mt-10 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
-            This document was generated automatically by the billing system on {{ issueDate }}. Charges are calculated from Cisco CUCM CDR records using the applicable tariffs.
+            This document was generated automatically by the billing system on {{ issueDate }}. Charges are calculated from Cisco CUCM CDR records using the call type rates.
           </footer>
         </template>
       </div>
@@ -177,7 +178,7 @@ const typeCode = { user: 'U', dept: 'D', 'cost-center': 'CC' };
 // Belum ada tabel invoice: nomor dibentuk dari jenis, periode, dan kode penerima sehingga selalu sama untuk periode yang sama.
 const invoiceNumber = computed(() => {
   if (!doc.value) return '';
-  const code = doc.value.entity.code || doc.value.entity.extension || 'NA';
+  const code = doc.value.entity.code || doc.value.entity.pin || doc.value.entity.extension || 'NA';
   return `INV/${typeCode[doc.value.type]}/${store.startYear}${pad(store.startMonth)}-${store.endYear}${pad(store.endMonth)}/${code}`;
 });
 
