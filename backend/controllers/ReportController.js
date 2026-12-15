@@ -1,6 +1,10 @@
+const fs = require('fs-extra');
+const path = require('path');
 const log = require('../logger').child({ label: 'REPORT' });
-const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam } = require('../models');
-const { Op, fn, col, json } = require('sequelize');
+const { usageByDepartment } = require('../services/departmentUsage');
+const db = require('../models');
+const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam, sequelize } = require('../models');
+const { Op, fn, col, json, QueryTypes } = require('sequelize');
 
 // Helper function diletakkan di luar class agar aman dari masalah 'this'
 const getCucmCauseDescription = (code) => {
@@ -86,26 +90,12 @@ class ReportController {
             const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
             const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
 
-            const report = await CallsProcessed.findAll({
-                attributes: [
-                    [col('user->team->department.id'), 'department_id'],
-                    [col('user->team->department.name'), 'department'],
-                    [fn('SUM', col('duration')), 'total_duration'],
-                    [fn('SUM', col('cost')), 'total_cost'],
-                    [fn('COUNT', col('callsprocessed.id')), 'total_calls']
-                ],
-                include: [{
-                    model: MasterUsersExtension,
-                    as: 'user',
-                    attributes: [],
-                    include: [{ model: MasterTeam, as: 'team', attributes: [], include: [{ model: MasterDepartment, as: 'department', attributes: [] }] }]
-                }],
-                where: {
-                    normalized_time: { [Op.between]: [startDate, endDate] }
-                },
-                group: [col('user->team->department.id'), col('user->team->department.name')],
-                order: [[fn('SUM', col('cost')), 'DESC']]
-            });
+            // Departemen dari PIN bila ada, kalau tidak dari team pemakai; department_id kosong = tidak terpetakan
+            const rows = await usageByDepartment(startDate, endDate);
+            const names = new Map((await MasterDepartment.findAll({ attributes: ['id', 'name'] })).map(d => [d.id, d.name]));
+            const report = rows
+                .map(r => ({ ...r, department: names.get(r.department_id) || null }))
+                .sort((a, b) => parseFloat(b.total_cost) - parseFloat(a.total_cost));
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
@@ -191,11 +181,12 @@ class ReportController {
                 }
             } else if (id === 'unassigned') {
                 filter = { [Op.or]: [{ user_id: null }, { '$user.team_id$': null }] };
+                if (type === 'dept') filter = { department_id: null, ...filter };
                 entity = { name: type === 'dept' ? 'No Department' : 'No Cost Center' };
             } else if (type === 'dept') {
                 const d = await MasterDepartment.findByPk(id);
                 if (!d) return res.status(404).json({ success: false, message: 'Department not found' });
-                filter = { '$user.team.department_id$': id };
+                filter = { [Op.or]: [{ department_id: id }, { department_id: null, '$user.team.department_id$': id }] };
                 entity = { name: d.name, code: d.department_code };
             } else {
                 const t = await MasterTeam.findByPk(id, { include: [{ model: MasterDepartment, as: 'department' }] });
@@ -753,6 +744,89 @@ class ReportController {
         } catch (error) {
             // Log error secara detail di server backend
             log.error(`Error in getLongCalls: ${error.stack || error}`);
+            res.status(500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Daftar log panggilan (calls_processed) dengan paginasi di server
+    getCallLogs = async (req, res) => {
+        try {
+            const { startMonth, startYear, endMonth, endYear, search, callType, status } = req.query;
+            const page = Math.max(parseInt(req.query.page) || 1, 1);
+            const limit = Math.min(Math.max(parseInt(req.query.limit) || 25, 1), 100);
+            const sMonth = startMonth || (new Date().getMonth() + 1);
+            const sYear = startYear || new Date().getFullYear();
+            const eMonth = endMonth || sMonth;
+            const eYear = endYear || sYear;
+            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
+
+            const where = { normalized_time: { [Op.between]: [startDate, endDate] } };
+            if (callType) where.call_type = callType;
+            if (status) where.status = status;
+            if (search) {
+                const like = { [Op.iLike]: `%${String(search).replace(/[\\%_]/g, '\\$&')}%` };
+                where[Op.or] = [
+                    { caller_extension: like },
+                    { destination_number: like },
+                    { '$user.name$': like }
+                ];
+            }
+
+            const { rows, count } = await CallsProcessed.findAndCountAll({
+                where,
+                limit,
+                offset: (page - 1) * limit,
+                order: [['normalized_time', 'DESC'], ['id', 'DESC']],
+                include: [{ model: MasterUsersExtension, as: 'user', attributes: ['name', 'extension'], required: false }]
+            });
+
+            res.json({ success: true, data: rows, total: count, page, limit });
+        } catch (error) {
+            log.error(`Error in getCallLogs: ${error.stack || error}`);
+            res.status(500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Satu baris cdr_raw lengkap (semua kolom mentah dari CUCM) untuk satu panggilan
+    // Status folder impor CDR: isi tiap folder (50 file terbaru) dan waktu panggilan terakhir yang masuk
+    getImportStatus = async (req, res) => {
+        try {
+            const base = path.join(__dirname, '..', 'uploads', 'cdr');
+            const folders = {};
+            for (const name of ['incoming', 'success_import', 'failed_import']) {
+                const dir = path.join(base, name);
+                const entries = (await fs.pathExists(dir)) ? await fs.readdir(dir, { withFileTypes: true }) : [];
+                const files = [];
+                for (const e of entries.filter(e => e.isFile() && !e.name.startsWith('.'))) {
+                    const st = await fs.stat(path.join(dir, e.name));
+                    // Importer memberi awalan Date.now() saat memindahkan file; mtime file tetap waktu file aslinya
+                    const stamp = /^(\d{13})_/.exec(e.name);
+                    files.push({ name: e.name, size: st.size, modified: stamp ? new Date(parseInt(stamp[1])) : st.mtime });
+                }
+                files.sort((a, b) => b.modified - a.modified);
+                folders[name] = { count: files.length, files: files.slice(0, 50) };
+            }
+            const [last] = await sequelize.query('SELECT MAX(normalized_time) AS last_call, COUNT(*) AS total_calls FROM calls_processed', { type: QueryTypes.SELECT });
+            const logs = await db.cdrimportlog.findAll({ order: [['id', 'DESC']], limit: 50, raw: true });
+            res.json({ success: true, data: { folders, logs, lastCall: last.last_call, totalCalls: parseInt(last.total_calls) } });
+        } catch (error) {
+            log.error(`Error in getImportStatus: ${error.stack || error}`);
+            res.status(500).json({ success: false, message: error.message });
+        }
+    }
+
+    getCallLogRaw = async (req, res) => {
+        try {
+            // SQL langsung: model cdrraw memakai underscored sehingga nama kolom camelCase di tabel tidak terpetakan untuk SELECT penuh
+            const [raw] = await sequelize.query(
+                'SELECT r.* FROM calls_processed c JOIN cdr_raw r ON r.id = c.call_id WHERE c.id = :id',
+                { replacements: { id: parseInt(req.params.id) || 0 }, type: QueryTypes.SELECT }
+            );
+            if (!raw) return res.status(404).json({ success: false, message: 'Call not found' });
+            res.json({ success: true, data: raw });
+        } catch (error) {
+            log.error(`Error in getCallLogRaw: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }

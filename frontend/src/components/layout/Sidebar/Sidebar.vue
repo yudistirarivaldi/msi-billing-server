@@ -47,9 +47,36 @@
         <span class="whitespace-nowrap">Cost Analytics</span>
       </router-link>
 
+      <router-link
+        to="/call-logs"
+        class="nav-link group"
+        active-class="active"
+      >
+        <ScrollText class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Call Logs</span>
+      </router-link>
+
+      <router-link
+        to="/import-monitor"
+        class="nav-link group"
+        active-class="active"
+      >
+        <FolderInput class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Import Monitor</span>
+      </router-link>
+
       <div class="pt-4 pb-2">
         <p class="nav-label px-4 mb-2">Master Data</p>
       </div>
+
+      <router-link 
+        to="/master-call-types"
+        class="nav-link group"
+        active-class="active"
+      >
+        <Tags class="w-5 h-5 flex-shrink-0" /> 
+        <span class="whitespace-nowrap">Call Types</span>
+      </router-link>
 
       <router-link 
         to="/master-tariffs"
@@ -58,15 +85,6 @@
       >
         <Banknote class="w-5 h-5 flex-shrink-0" /> 
         <span class="whitespace-nowrap">Tariffs</span>
-      </router-link>
-
-      <router-link 
-        to="/master-users"
-        class="nav-link group"
-        active-class="active"
-      >
-        <Users class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Users</span>
       </router-link>
 
       <router-link 
@@ -79,12 +97,30 @@
       </router-link>
 
       <router-link 
+        to="/department-profiles"
+        class="nav-link group"
+        active-class="active"
+      >
+        <LayoutGrid class="w-5 h-5 flex-shrink-0" /> 
+        <span class="whitespace-nowrap">Dept Profiles</span>
+      </router-link>
+
+      <router-link 
         to="/master-teams"
         class="nav-link group"
         active-class="active"
       >
         <Briefcase class="w-5 h-5 flex-shrink-0" /> 
         <span class="whitespace-nowrap">Teams</span>
+      </router-link>
+
+      <router-link 
+        to="/master-users"
+        class="nav-link group"
+        active-class="active"
+      >
+        <Users class="w-5 h-5 flex-shrink-0" /> 
+        <span class="whitespace-nowrap">Users</span>
       </router-link>
     </nav>
 
@@ -113,7 +149,7 @@
 </template>
 
 <script setup>
-import { LayoutDashboard, Receipt, PieChart, LogOut, Users, Banknote, Network, Briefcase } from 'lucide-vue-next';
+import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Banknote, Network, Briefcase, Tags, LayoutGrid, FolderInput } from 'lucide-vue-next';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';
 </script>

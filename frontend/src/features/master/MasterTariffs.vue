@@ -41,13 +41,13 @@
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="tariff in paginatedTariffs" :key="tariff.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8 font-mono text-sm font-black text-[#D72821]">{{ tariff.prefix }}</td>
+              <td class="p-4 pl-8 text-sm font-black text-[#D72821]">{{ tariff.prefix }}</td>
               <td class="p-4 text-center">
                 <span :class="[
                   'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border border-[#D72821]/10',
-                  tariff.call_type === 'Internal' ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400 border-green-500/10' : 
-                  tariff.call_type === 'National' ? 'bg-[#D72821]/10 text-[#B91D18]' : 
-                  'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-400 border-purple-500/10'
+                  isBilled(tariff.call_type)
+                    ? 'bg-[#D72821]/10 text-[#B91D18]'
+                    : 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400 border-green-500/10'
                 ]">
                   {{ tariff.call_type }}
                 </span>
@@ -123,11 +123,7 @@
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Call Type</label>
-            <select v-model="form.call_type" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-              <option value="Internal">Internal</option>
-              <option value="National">National</option>
-              <option value="International">International</option>
-            </select>
+            <BaseSelect v-model="form.call_type" :options="callTypeOptions.map(t => ({ value: t.name, label: t.name }))" />
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Rate per Second (Rp)</label>
@@ -162,11 +158,13 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
+import BaseSelect from '../../components/BaseSelect.vue';
 
 const apiBase = '/master/tariffs';
 const tariffs = ref([]);
+const callTypes = ref([]);
 const showModal = ref(false);
-const form = ref({ id: null, prefix: '', call_type: 'National', rate_per_second: 0, description: '' });
+const form = ref({ id: null, prefix: '', call_type: '', rate_per_second: 0, description: '' });
 
 const notification = ref(null);
 const showNotification = (message, type = 'success') => {
@@ -220,11 +218,24 @@ const fetchTariffs = async () => {
   }
 };
 
+const fetchCallTypes = async () => {
+  try {
+    callTypes.value = (await axios.get('/master/call-types')).data;
+  } catch (error) {
+    console.error('Error fetching call types:', error);
+  }
+};
+
+// Tipe nonaktif tidak ditawarkan untuk tarif baru, kecuali yang sedang dipakai tarif yang diedit
+// Warna badge mengikuti flag Billed di master call type, bukan nama tipe
+const isBilled = (name) => callTypes.value.find(t => t.name === name)?.is_billable !== false;
+const callTypeOptions = computed(() => callTypes.value.filter(t => t.is_active || t.name === form.value.call_type));
+
 const openModal = (tariff = null) => {
   if (tariff) {
     form.value = { ...tariff };
   } else {
-    form.value = { id: null, prefix: '', call_type: 'National', rate_per_second: 0, description: '' };
+    form.value = { id: null, prefix: '', call_type: callTypes.value.find(t => t.is_active && t.is_billable)?.name || '', rate_per_second: 0, description: '' };
   }
   showModal.value = true;
 };
@@ -279,6 +290,7 @@ const executeDelete = async () => {
 
 onMounted(() => {
   fetchTariffs();
+  fetchCallTypes();
 });
 </script>
 

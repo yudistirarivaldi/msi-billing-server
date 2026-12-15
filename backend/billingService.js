@@ -6,56 +6,46 @@ const log = require('./logger').child({ label: 'QUOTA' });
 
 class BillingService {
 
-  static determineCallType(called, calledPartition = '') {
-    let calledNum = String(called || '').trim();
+  // Aturan klasifikasi ada di master data (menu Call Types), bukan di kode ini.
+  // Urutan cek otomatis, tanpa input dari user: partisi, lalu "sampai N digit", lalu awalan nomor (yang lebih panjang
+  // dulu, jadi "00" sebelum "0"), terakhir "Everything else". Aturan pertama yang cocok menentukan tipe.
+  static RULE_RANK = { partition_contains: 1, max_digits: 2, number_prefix: 3, fallback: 4 };
+
+  static async determineCallType(called, calledPartition = '') {
+    const calledNum = String(called || '').trim();
     const dPart = String(calledPartition || '').toLowerCase();
 
-    // 1. Cek bypass awal berdasarkan nama partition yang fix milik internal ekstensi
-    // Di file BCA kemarin menggunakan suffix '_ext_pt' (seperti wa_ext_pt, mb_ext_pt)
-    if (dPart.includes('_ext_pt') || dPart.includes('cisco_avaya')) {
-      return 'Internal';
+    const rules = await db.mastercalltyperule.findAll({
+      include: [{ model: db.mastercalltype, as: 'callType', attributes: ['name'] }],
+      order: [['id', 'ASC']]
+    });
+    rules.sort((a, b) => BillingService.RULE_RANK[a.match_type] - BillingService.RULE_RANK[b.match_type]
+      || String(b.value || '').length - String(a.value || '').length);
+
+    for (const rule of rules) {
+      const value = String(rule.value || '').toLowerCase();
+      let matched = false;
+      switch (rule.match_type) {
+        case 'partition_contains': matched = !!value && dPart.includes(value); break;
+        case 'number_prefix': matched = !!value && calledNum.toLowerCase().startsWith(value); break;
+        case 'max_digits': matched = calledNum.length <= parseInt(value, 10); break;
+        case 'fallback': matched = true; break;
+      }
+      if (matched) return rule.callType.name;
     }
 
-    // 2. Jika nomor diawali dengan prefix keluar '9'
-    let isExternalByPrefix = false;
-    if (calledNum.startsWith('9') && calledNum.length > 5) {
-      calledNum = calledNum.substring(1); // Buang angka 9 di depan, ambil sisanya
-      isExternalByPrefix = true;
-    }
-
-    // 3. Setelah dibersihkan dari angka 9, cek format International
-    if (calledNum.startsWith('00') || calledNum.startsWith('+')) {
-      return 'International';
-    }
-
-    // 4. Setelah dibersihkan dari angka 9, cek format National (Mobile atau Interlocal)
-    if (calledNum.startsWith('0')) {
-      return 'National';
-    }
-
-    // 5. Jika panjang asli <= 5 digit dan tidak ada tanda-tanda prefix luar, berarti internal extension standar
-    if (!isExternalByPrefix && calledNum.length <= 5) {
-      return 'Internal';
-    }
-
-    // 6. OnNet/OffNet: Dideteksi dari Gateway/Partition tambahan
-    if (dPart.includes('onnet') || dPart.includes('trunk')) return 'OnNet';
-    if (dPart.includes('offnet') || dPart.includes('gateway')) return 'OffNet';
-
-    // 7. Jika diawali angka 9 tapi setelahnya bukan 0 (misal: 96761149), itu telepon rumah/kantor sesama kota
-    if (isExternalByPrefix) {
-      return 'National'; // Kategori National (Local PSTN)
-    }
-
-    return 'Internal'; // Default jika benar-benar tidak cocok dengan rule luar manapun
+    // API master menjaga minimal satu aturan "Everything else"; sampai sini berarti datanya diubah di luar menu
+    throw new Error(`No call type rule matched number ${called}; add an "Everything else" rule in Master Data > Call Types`);
   }
 
   // Mapping User / Extension / Department
   static async mapUser(extension, loginUserID, deviceName) {
     try {
       // Prioritas 1: Berdasarkan Extension
+      const include = [{ model: db.masterteam, as: 'team', attributes: ['department_id'] }];
       let user = await db.masterusersextension.findOne({
-        where: { extension: extension }
+        where: { extension: extension },
+        include
       });
 
       if (user) return user;
@@ -63,7 +53,8 @@ class BillingService {
       // Prioritas 2: Berdasarkan Device Name
       if (deviceName) {
         user = await db.masterusersextension.findOne({
-          where: { device_name: deviceName }
+          where: { device_name: deviceName },
+          include
         });
         if (user) return user;
       }
@@ -79,9 +70,21 @@ class BillingService {
   }
 
   // Apply Rating / Tarif (Prefix Matching)
-  static async calculateCost(destinationNumber, duration, callType) {
+  static async calculateCost(destinationNumber, duration, callType, departmentId = null) {
     try {
-      if (callType === 'Internal' || duration <= 0) return 0;
+      if (duration <= 0) return 0;
+
+      // Tipe yang ditandai tidak berbiaya di master call type (bawaan: Internal) tidak ditarif
+      const type = await db.mastercalltype.findOne({ where: { name: callType } });
+      if (type && !type.is_billable) return 0;
+
+      // Rate departemen (per tipe panggilan) didahulukan; kalau kosong dipakai tarif prefix di bawah
+      if (departmentId && type) {
+        const deptRate = await db.masterdepartmentcalltype.findOne({
+          where: { department_id: departmentId, call_type_id: type.id, rate_per_second: { [Op.ne]: null } }
+        });
+        if (deptRate) return parseFloat((duration * deptRate.rate_per_second).toFixed(4));
+      }
 
       // Nomor tujuan tidak perlu dibuang prefix 9-nya karena di master_tariff prefix-nya sudah terdaftar dengan angka 9 (misal: 908, 900)
       let cleanedNumber = destinationNumber;
@@ -119,6 +122,16 @@ class BillingService {
     return prefixes;
   }
 
+  // PIN yang dipakai pemanggil: kode FAC (authorizationCodeValue) atau CMC (clientMatterCode). Mengembalikan department_id pemilik PIN.
+  static async findPinDepartment(rowData) {
+    const candidates = [rowData.authorizationCodeValue, rowData.clientMatterCode]
+      .map(v => String(v || '').trim())
+      .filter(Boolean);
+    if (candidates.length === 0) return null;
+    const pin = await db.masterdepartmentpin.findOne({ where: { pin: { [Op.in]: candidates } } });
+    return pin ? pin.department_id : null;
+  }
+
   // Orchestrator: Proses satu record CDR
   static async processRecord(cdrRawId, rowData) {
     const duration = parseInt(rowData.duration || 0);
@@ -127,7 +140,7 @@ class BillingService {
     // Memanggil determineCallType untuk mengklasifikasikan kategori panggilan (Internal, National, International, dll.)
     // dengan menggunakan nomor tujuan (finalCalledPartyNumber) dan partisinya (finalCalledPartyNumberPartition)
     // sebagai input utama sesuai perubahan signature method terbaru.
-    const callType = this.determineCallType(
+    const callType = await this.determineCallType(
       rowData.finalCalledPartyNumber,
       rowData.finalCalledPartyNumberPartition
     );
@@ -139,11 +152,16 @@ class BillingService {
       rowData.origDeviceName
     );
 
+    // Step 2b: Departemen dari PIN (didahulukan) atau dari team pemakai extension
+    const pinDepartmentId = await this.findPinDepartment(rowData);
+    const departmentId = pinDepartmentId || (user && user.team ? user.team.department_id : null);
+
     // Step 3: Calculate Cost
     const cost = await this.calculateCost(
       rowData.finalCalledPartyNumber,
       duration,
-      callType
+      callType,
+      departmentId
     );
 
     // Step 4: Determine Status
@@ -176,6 +194,7 @@ class BillingService {
       destination_number: rowData.finalCalledPartyNumber || '',
       call_type: callType,
       user_id: user ? user.id : null,
+      department_id: pinDepartmentId,
       cost: cost,
       cmc_fac_code: rowData.clientMatterCode || rowData.authCodeDescription || null,
       status: status

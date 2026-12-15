@@ -1,0 +1,29 @@
+'use strict';
+const { Model } = require('sequelize');
+
+module.exports = (sequelize, DataTypes) => {
+  class MasterDepartmentPin extends Model {
+    static associate(models) {
+      MasterDepartmentPin.belongsTo(models.masterdepartment, { foreignKey: 'department_id', as: 'department' });
+    }
+  }
+
+  MasterDepartmentPin.init({
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    pin: { type: DataTypes.STRING(32), allowNull: false, unique: true },
+    department_id: { type: DataTypes.UUID, allowNull: false },
+    is_excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    is_limited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    original_level: { type: DataTypes.INTEGER, allowNull: true }
+  }, {
+    sequelize,
+    modelName: 'masterdepartmentpin',
+    tableName: 'master_department_pins',
+    underscored: true,
+    timestamps: true,
+    createdAt: 'created_at',
+    updatedAt: 'updated_at'
+  });
+
+  return MasterDepartmentPin;
+};

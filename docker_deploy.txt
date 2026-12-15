@@ -8,7 +8,7 @@
 #   docker load -i /tmp/server-billing-be.tar && docker load -i /tmp/server-billing-fe.tar
 #   docker rm -f server-billing-api server-billing-importer server-billing-fe
 #   docker run -d --name server-billing-api --restart unless-stopped --network billing-net -p 8445:3000 server-billing-be-dev:$V
-#   docker run -d --name server-billing-importer --restart unless-stopped --network billing-net -v /opt/billing/uploads:/app/uploads server-billing-be-dev:$V npm run start:importer
+#   docker run -d --name server-billing-importer --restart unless-stopped --network billing-net -v /opt/billing/uploads:/app/uploads -v /data/cucm2/upload:/app/uploads/cdr/incoming server-billing-be-dev:$V npm run start:importer
 #   docker run -d --name server-billing-fe --restart unless-stopped -p 6970:5173 server-billing-fe-dev:$V
 # Kalau ada migrasi baru, jalankan langkah 5 dulu.
 # ================================================
@@ -26,23 +26,45 @@ docker load -i server-billing-be.tar
 docker load -i server-billing-fe.tar
 rm /tmp/*.tar
 
-# 3. SERVER: folder CDR dan SFTP (CUCM kirim ke /incoming, dibaca importer lewat bind mount)
-sudo mkdir -p /opt/billing/uploads/cdr/incoming
-sudo useradd -M -s /usr/sbin/nologin cucm
-sudo passwd cucm
-sudo chown root:root /opt/billing/uploads /opt/billing/uploads/cdr
-sudo chown cucm /opt/billing/uploads/cdr/incoming
+# 3. SERVER: folder CDR dan SFTP (CUCM kirim ke /upload, dibaca importer lewat bind mount di langkah 7)
+#    Jalur /opt/billing/uploads/cdr/incoming dengan user cucm/cucm1 sudah dicoba dan CUCM gagal terhubung; yang berhasil adalah skema di bawah.
+sudo mkdir -p /opt/billing/uploads/cdr
+sudo groupadd sftp_users
+sudo useradd -m -g sftp_users -s /sbin/nologin cucm2
+sudo passwd cucm2
+sudo mkdir -p /data/cucm2/upload
+sudo chown root:sftp_users /data/cucm2
+sudo chmod 755 /data/cucm2
+sudo chown cucm2:sftp_users /data/cucm2/upload
 sudo tee -a /etc/ssh/sshd_config <<'EOF'
 
-Match User cucm
-    ChrootDirectory /opt/billing/uploads/cdr
+Match Group sftp_users
+    ChrootDirectory /data/%u
     ForceCommand internal-sftp
-    PasswordAuthentication yes
     AllowTcpForwarding no
     X11Forwarding no
 EOF
+#    CUCM memakai algoritma SSH lama. Ciphers/MACs/KexAlgorithms tidak bisa per-user, jadi berlaku untuk seluruh sshd.
+#    Pakai file terpisah, jangan ditambah di akhir sshd_config (akan masuk blok Match di atas dan sshd -t error).
+sudo tee /etc/ssh/sshd_config.d/99-cucm.conf <<'EOF'
+Ciphers +aes128-ctr,aes192-ctr,aes256-ctr
+MACs +hmac-sha2-256,hmac-sha2-512,hmac-sha1
+KexAlgorithms +ecdh-sha2-nistp521,ecdh-sha2-nistp384,diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha1
+EOF
 sudo sshd -t && sudo systemctl reload ssh
-#    Uji: sftp cucm@10.20.234.101 -> cd incoming -> put contoh.csv. Importer hanya membaca .csv dan .txt.
+#    Kalau log (sudo journalctl -u ssh -f) masih "no matching key exchange method", tambahkan diffie-hellman-group1-sha1
+#    atau diffie-hellman-group-exchange-sha1 (cek dulu: ssh -Q kex). "no matching host key type": tambahkan HostKeyAlgorithms +ssh-rsa.
+#    CEK SFTP (tanpa internet, semua bawaan Ubuntu):
+#      id cucm2; sudo passwd -S cucm2                      # akun ada, "P" = password terisi, "L" = terkunci
+#      namei -l /data/cucm2/upload                         # /data dan /data/cucm2 milik root, hanya upload milik cucm2
+#      sudo sshd -T | grep -E '^(ciphers|macs|kexalgorithms) '   # algoritma -sha1 harus muncul
+#      sudo ss -tlnp | grep ':22 '                         # sshd listen di port 22
+#      Dari mesin lain: sftp cucm2@10.20.234.101 -> pwd harus "/" -> ls harus "upload" -> cd upload
+#      -> put test.ping -> ls -> rm test.ping. Pakai ekstensi .ping: importer hanya membaca .csv dan .txt,
+#      jadi tidak ada data uji yang masuk ke database.
+#      Saat tombol test di CUCM ditekan: sudo journalctl -u ssh -f
+#        "Failed password" = password salah | tidak ada baris baru = firewall/port 22 | "bad ownership" = izin chroot
+#    Isi form CUCM: host 10.20.234.101, user cucm2, protocol SFTP, Directory Path /upload (bukan path lengkap, karena chroot).
 
 # 4. SERVER: network dan postgres
 docker network create billing-net
@@ -63,8 +85,11 @@ docker run -d --name server-billing-api --restart unless-stopped --network billi
   -p 8445:3000 server-billing-be-dev:1.0
 
 # 7. SERVER: importer CDR (CUCM_URL di backend/.env tetap kosong sampai Block/Unblock sudah diuji di CUCM lab, lihat NOTES.md)
+#    Mount kedua menggantikan folder incoming dengan /data/cucm2/upload tempat CUCM menulis. success_import dan failed_import tetap di /opt/billing/uploads/cdr.
 docker run -d --name server-billing-importer --restart unless-stopped --network billing-net \
-  -v /opt/billing/uploads:/app/uploads server-billing-be-dev:1.0 npm run start:importer
+  -v /opt/billing/uploads:/app/uploads \
+  -v /data/cucm2/upload:/app/uploads/cdr/incoming \
+  server-billing-be-dev:1.0 npm run start:importer
 
 # 8. SERVER: frontend (VITE_API_URL sudah ada di image)
 docker run -d --name server-billing-fe --restart unless-stopped \
@@ -84,6 +109,6 @@ docker exec server-billing-api npx sequelize-cli db:seed --seed 20260428135858-d
 #   HASH=$(docker exec server-billing-api node -e "console.log(require('bcryptjs').hashSync(process.argv[1],12))" '<password-baru>')
 #   docker exec postgres-billing psql -U postgres -d billing_server -c "UPDATE users SET password='$HASH' WHERE username='admin'; DELETE FROM users WHERE username='user1';"
 
-# Data aman di volume pgdata-billing dan /opt/billing saat container diganti.
+# Data aman di volume pgdata-billing, /opt/billing dan /data saat container diganti.
 # ROLLBACK: jalankan ulang dengan tag lama (jangan docker rmi image lama dulu).
 # FIREWALL: Docker melewati ufw untuk port yang dipublish (8445, 6970). SFTP pakai port 22 sshd host.

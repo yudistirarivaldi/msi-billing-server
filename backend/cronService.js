@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const db = require('./models');
 const cucmService = require('./services/cucmService');
+const { restoreAll } = require('./services/facLimit');
 const log = require('./logger').child({ label: 'CRON' });
 
 class CronService {
@@ -39,6 +40,18 @@ class CronService {
         log.info(`Monthly reset completed. Reset ${resetCount} users.`);
       } catch (error) {
         log.error(`Error during monthly quota reset: ${error.stack || error}`);
+      }
+    }, {
+      scheduled: true,
+      timezone: "Asia/Jakarta"
+    });
+
+    // Jatah bulanan departemen reset tanggal 1, jadi PIN yang dibatasi (level FAC diturunkan) dipulihkan juga
+    cron.schedule('2 0 1 * *', async () => {
+      try {
+        await restoreAll();
+      } catch (error) {
+        log.error(`Error during monthly FAC restore: ${error.stack || error}`);
       }
     }, {
       scheduled: true,

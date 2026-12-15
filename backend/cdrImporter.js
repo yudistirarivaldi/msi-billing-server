@@ -7,6 +7,7 @@ const csv = require('fast-csv');
 const { Sequelize } = require('sequelize');
 const db = require('./models');
 const BillingService = require('./billingService');
+const { checkDepartments } = require('./services/departmentAlerts');
 
 // Configuration
 const CONFIG = {
@@ -83,36 +84,27 @@ function normalizeTimestamp(timestamp) {
   return isNaN(dateObj.getTime()) ? new Date() : dateObj;
 }
 
-// Determine call type based on number patterns
-function determineCallType(callingNumber, calledNumber) {
-  const calling = cleanString(callingNumber);
-  const called = cleanString(calledNumber);
-  
-  // Skip if numbers are empty
-  if (!calling || !called) {
-    return 'Unknown';
-  }
-  
-  // Internal calls (same prefix/extension length)
-  if (calling.length === called.length && calling.length <= 4) {
-    return 'Internal';
-  }
-  
-  // Mobile numbers (Indonesia: 08xx)
-  if (called.startsWith('08')) {
-    return 'National';
-  }
-  
-  // International (00 or + prefix)
-  if (called.startsWith('00') || called.startsWith('+')) {
-    return 'International';
-  }
-  
-  // Default to National
-  return 'National';
+// File asli CUCM bernama cdr_<cluster>_<node>_<waktu>_<urut> tanpa ekstensi. cmr_* adalah data kualitas panggilan, bukan tagihan.
+function isCdrFile(fileName) {
+  const name = fileName.toLowerCase();
+  if (name.startsWith('cmr_')) return false;
+  return name.startsWith('cdr_') || CONFIG.supportedExtensions.includes(path.extname(name));
 }
 
 // Process a single CSV file
+// Riwayat impor di database; gagal menulis log tidak boleh menggagalkan impor
+async function saveImportLog(fileName, status, { processedRows, skippedRows, errorRows }, errorMessage) {
+  try {
+    await db.cdrimportlog.create({
+      file_name: fileName, status,
+      total_rows: processedRows + skippedRows + errorRows, imported_rows: processedRows, skipped_rows: skippedRows, error_rows: errorRows,
+      error_message: errorMessage ? String(errorMessage).slice(0, 2000) : null
+    });
+  } catch (e) {
+    logger.error(`Failed to save import log for ${fileName}: ${e.message}`);
+  }
+}
+
 async function processFile(filePath) {
   const fileName = path.basename(filePath);
   logger.processing(`Starting to process file: ${fileName}`);
@@ -120,6 +112,8 @@ async function processFile(filePath) {
   let transaction;
   let processedRows = 0;
   let errorRows = 0;
+  let skippedRows = 0;
+  let firstRowError = null;
   
   try {
     transaction = await db.sequelize.transaction();
@@ -156,6 +150,11 @@ async function processFile(filePath) {
         readStream.pipe(csvStream);
 
         for await (const row of csvStream) {
+          // File asli CUCM menaruh baris tipe kolom (INTEGER, VARCHAR(50), ...) tepat setelah header.
+          if (row.cdrRecordType === 'INTEGER') continue;
+
+          // Savepoint per baris: baris yang gagal tidak membatalkan baris lain dalam transaksi file yang sama.
+          const rowTx = await db.sequelize.transaction({ transaction });
           try {
             logger.processing(`Importing row ${processedRows + 1}: ${cleanString(row.globalCallID_callId, 'N/A')}`);
             
@@ -346,31 +345,37 @@ async function processFile(filePath) {
                 ${escapeSqlString(cleanString(row.huntPilotPattern))}, 
                 '${JSON.stringify(row).replace(/'/g, "''")}', NOW(), NOW()
               ) 
+              ON CONFLICT ("globalCallId") DO NOTHING
               RETURNING id;
             `;
             
             const results = await db.sequelize.query(cdrRawSQL, {
               type: db.sequelize.QueryTypes.INSERT,
-              transaction
+              transaction: rowTx
             });
             
-            // Di Postgres, hasil query INSERT RETURNING biasanya ada di results[0][0].id
-            const cdrRawId = results[0][0].id;
+            // Di Postgres, hasil query INSERT RETURNING ada di results[0][0].id; kosong berarti globalCallId sudah ada (file dikirim ulang)
+            const cdrRawId = results[0][0]?.id;
             
             if (!cdrRawId) {
-              throw new Error('Failed to retrieve inserted CDR Raw ID');
+              await rowTx.commit();
+              skippedRows++;
+              continue;
             }
             
             // Step 1-4 using BillingService
             const billingData = await BillingService.processRecord(cdrRawId, row);
             
             // Insert into calls_processed
-            await db.callsprocessed.create(billingData, { transaction });
+            await db.callsprocessed.create(billingData, { transaction: rowTx });
             
+            await rowTx.commit();
             processedRows++;
           } catch (rowError) {
+            await rowTx.rollback().catch(() => {});
             errorRows++;
             const errorMessage = rowError.original?.message || rowError.message || 'Unknown error';
+            if (!firstRowError) firstRowError = `Call ${cleanString(row.globalCallID_callId, 'N/A')}: ${errorMessage}`;
             logger.error(`Error processing row ${processedRows + errorRows} (${cleanString(row.globalCallID_callId, 'N/A')}): ${errorMessage}`);
             // Also log the actual row data if it's a parsing error
             if (!row.globalCallID_callId) {
@@ -382,11 +387,12 @@ async function processFile(filePath) {
         // Commit transaction after all rows are processed
         await transaction.commit();
         
-        logger.success(`File processed successfully: ${fileName}`);
+        logger.success(`File processed: ${fileName} (${processedRows} imported, ${skippedRows} already existed, ${errorRows} failed)`);
         logger.info(`Processing summary`, {
           fileName,
-          totalRows: processedRows + errorRows,
+          totalRows: processedRows + skippedRows + errorRows,
           successRows: processedRows,
+          skippedRows,
           errorRows,
           processingTime: new Date().toISOString()
         });
@@ -394,8 +400,13 @@ async function processFile(filePath) {
         const successPath = path.join(CONFIG.successFolder, `${Date.now()}_${fileName}`);
         await fs.move(filePath, successPath);
         logger.success(`File moved to success folder: ${successPath}`);
+
+        if (processedRows > 0) {
+          await checkDepartments().catch(e => logger.error(`Department alert check failed: ${e.message}`));
+        }
         
-        return { success: true, processedRows, errorRows };
+        await saveImportLog(fileName, errorRows ? 'partial' : 'success', { processedRows, skippedRows, errorRows }, firstRowError);
+        return { success: true, processedRows, skippedRows, errorRows };
 
       } catch (error) {
         if (transaction) await transaction.rollback();
@@ -403,7 +414,8 @@ async function processFile(filePath) {
       }
     };
 
-    return processStream();
+    // await supaya error dari stream tertangkap catch di bawah (file dipindah ke failed_import dan dicatat)
+    return await processStream();
     
   } catch (error) {
     if (transaction) {
@@ -415,6 +427,7 @@ async function processFile(filePath) {
     }
     
     logger.error(`Failed to process file: ${fileName}`, error);
+    await saveImportLog(fileName, 'failed', { processedRows: 0, skippedRows, errorRows }, error.original?.message || error.message);
     
     try {
       const failedPath = path.join(CONFIG.failedFolder, `${Date.now()}_${fileName}`);
@@ -432,9 +445,7 @@ async function processFile(filePath) {
 async function processExistingFiles() {
   try {
     const files = await fs.readdir(CONFIG.incomingFolder);
-    const csvFiles = files.filter(file => 
-      CONFIG.supportedExtensions.some(ext => file.toLowerCase().endsWith(ext))
-    );
+    const csvFiles = files.filter(isCdrFile);
     
     logger.info(`Found ${csvFiles.length} existing files to process`);
     
@@ -467,9 +478,8 @@ function setupWatcher() {
   watcher
     .on('add', async (filePath) => {
       const fileName = path.basename(filePath);
-      const fileExt = path.extname(fileName).toLowerCase();
-      
-      if (CONFIG.supportedExtensions.includes(fileExt)) {
+
+      if (isCdrFile(fileName)) {
         logger.watcher(`New file detected: ${fileName}`);
         
         setTimeout(async () => {
@@ -552,6 +562,5 @@ if (require.main === module) {
 module.exports = {
   processFile,
   ensureDirectories,
-  normalizeTimestamp,
-  determineCallType
+  normalizeTimestamp
 };

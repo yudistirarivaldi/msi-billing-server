@@ -40,11 +40,8 @@ module.exports = (sequelize, DataTypes) => {
       }
     },
     call_type: {
-      type: DataTypes.ENUM('Internal', 'National', 'International', 'OnNet', 'OffNet'),
-      allowNull: false,
-      validate: {
-        isIn: [['Internal', 'National', 'International', 'OnNet', 'OffNet']]
-      }
+      type: DataTypes.STRING(50),
+      allowNull: false
     }
   }, {
     sequelize,

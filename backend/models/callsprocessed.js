@@ -37,7 +37,7 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: false
     },
     call_type: {
-      type: DataTypes.ENUM('Internal', 'National', 'International', 'OnNet', 'OffNet'),
+      type: DataTypes.STRING(50),
       allowNull: false
     },
     user_id: {
@@ -56,6 +56,14 @@ module.exports = (sequelize, DataTypes) => {
     cmc_fac_code: {
       type: DataTypes.STRING(100),
       allowNull: true
+    },
+    department_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'master_departments',
+        key: 'id'
+      }
     },
     status: {
       type: DataTypes.STRING(20),

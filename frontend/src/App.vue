@@ -9,7 +9,7 @@
     <!-- Main Content -->
     <main 
       :class="[
-        'flex-1 p-8 flex flex-col min-h-screen transition-all duration-500',
+        'flex-1 min-w-0 p-8 flex flex-col min-h-screen transition-all duration-500',
         store.isSidebarCollapsed ? 'pl-8' : 'pl-[20rem]'
       ]"
     >

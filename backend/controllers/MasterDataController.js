@@ -42,6 +42,148 @@ exports.deleteTariff = async (req, res) => {
   }
 };
 
+// === MASTER CALL TYPES ===
+const sameNameType = (name) => db.mastercalltype.findOne({
+  where: db.sequelize.where(db.sequelize.fn('lower', db.sequelize.col('name')), name.toLowerCase())
+});
+
+// Validasi aturan klasifikasi dari body; mengembalikan { rules } atau { error }
+const parseRules = (input) => {
+  if (!Array.isArray(input)) return { error: 'Rules must be a list' };
+  const rules = [];
+  for (const r of input) {
+    const match_type = r.match_type;
+    if (!db.mastercalltyperule.MATCH_TYPES.includes(match_type)) return { error: `Unknown rule type: ${match_type}` };
+    const needsValue = ['partition_contains', 'number_prefix', 'max_digits'].includes(match_type);
+    const value = needsValue ? String(r.value ?? '').trim() : null;
+    if (needsValue && (!value || value.length > 100)) return { error: 'Each rule needs a value (max 100 characters)' };
+    if (match_type === 'max_digits' && !/^\d{1,2}$/.test(value)) return { error: 'Max digits must be a number between 0 and 99' };
+    rules.push({ match_type, value });
+  }
+  return { rules };
+};
+
+const saveRules = (typeId, rules, transaction) => db.mastercalltyperule.destroy({ where: { call_type_id: typeId }, transaction })
+  .then(() => db.mastercalltyperule.bulkCreate(rules.map(r => ({ ...r, call_type_id: typeId })), { transaction }));
+
+// Tanpa aturan "Everything else" ada panggilan yang tidak punya tipe (call_type wajib terisi)
+const assertFallbackExists = async (transaction) => {
+  if (await db.mastercalltyperule.count({ where: { match_type: 'fallback' }, transaction }) === 0) {
+    const e = new Error('At least one "Everything else" rule must remain across all call types, otherwise some calls cannot be classified');
+    e.status = 400;
+    throw e;
+  }
+};
+
+const withRules = (id) => db.mastercalltype.findByPk(id, {
+  include: [{ model: db.mastercalltyperule, as: 'rules' }],
+  order: [[{ model: db.mastercalltyperule, as: 'rules' }, 'priority', 'ASC'], [{ model: db.mastercalltyperule, as: 'rules' }, 'id', 'ASC']]
+});
+
+exports.getCallTypes = async (req, res) => {
+  try {
+    const types = await db.mastercalltype.findAll({
+      include: [{ model: db.mastercalltyperule, as: 'rules' }],
+      order: [
+        ['is_system', 'DESC'], ['id', 'ASC'],
+        [{ model: db.mastercalltyperule, as: 'rules' }, 'priority', 'ASC'],
+        [{ model: db.mastercalltyperule, as: 'rules' }, 'id', 'ASC']
+      ]
+    });
+    res.json(types);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+exports.createCallType = async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (!name || name.length > 50) {
+      return res.status(400).json({ message: 'Name is required (max 50 characters)' });
+    }
+    if (await sameNameType(name)) {
+      return res.status(409).json({ message: 'A call type with this name already exists' });
+    }
+    const parsed = parseRules(req.body.rules ?? []);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+    const type = await db.sequelize.transaction(async (transaction) => {
+      const created = await db.mastercalltype.create({
+        name,
+        description: req.body.description || null,
+        is_billable: req.body.is_billable !== false,
+        is_active: req.body.is_active !== false
+      }, { transaction });
+      await saveRules(created.id, parsed.rules, transaction);
+      return created;
+    });
+    res.status(201).json(await withRules(type.id));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+exports.updateCallType = async (req, res) => {
+  try {
+    const type = await db.mastercalltype.findByPk(req.params.id);
+    if (!type) return res.status(404).json({ message: 'Call type not found' });
+
+    const name = req.body.name === undefined ? type.name : String(req.body.name).trim();
+    if (!name || name.length > 50) {
+      return res.status(400).json({ message: 'Name is required (max 50 characters)' });
+    }
+    if (type.is_system && name !== type.name) {
+      return res.status(400).json({ message: 'Built-in call type names cannot be changed' });
+    }
+    const duplicate = name.toLowerCase() !== type.name.toLowerCase() && await sameNameType(name);
+    if (duplicate) {
+      return res.status(409).json({ message: 'A call type with this name already exists' });
+    }
+
+    // rules tidak dikirim = aturan lama dibiarkan; dikirim = diganti seluruhnya
+    const parsed = req.body.rules === undefined ? null : parseRules(req.body.rules);
+    if (parsed && parsed.error) return res.status(400).json({ message: parsed.error });
+
+    await db.sequelize.transaction(async (transaction) => {
+      await type.update({
+        name,
+        description: req.body.description === undefined ? type.description : (req.body.description || null),
+        is_billable: req.body.is_billable === undefined ? type.is_billable : !!req.body.is_billable,
+        is_active: req.body.is_active === undefined ? type.is_active : !!req.body.is_active
+      }, { transaction });
+      if (parsed) {
+        await saveRules(type.id, parsed.rules, transaction);
+        await assertFallbackExists(transaction);
+      }
+    });
+    res.json(await withRules(type.id));
+  } catch (error) {
+    res.status(error.status || 500).json({ message: error.message });
+  }
+};
+
+exports.deleteCallType = async (req, res) => {
+  try {
+    const type = await db.mastercalltype.findByPk(req.params.id);
+    if (!type) return res.status(404).json({ message: 'Call type not found' });
+    if (type.is_system) {
+      return res.status(400).json({ message: 'Built-in call types cannot be deleted' });
+    }
+    await db.sequelize.transaction(async (transaction) => {
+      await type.destroy({ transaction });
+      await assertFallbackExists(transaction);
+    });
+    res.json({ message: 'Call type deleted successfully' });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    if (error.name === 'SequelizeForeignKeyConstraintError') {
+      return res.status(409).json({ message: 'This call type is used by tariffs or calls and cannot be deleted. Deactivate it instead.' });
+    }
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // === MASTER USERS ===
 const { Op } = require('sequelize');
 
@@ -157,6 +299,10 @@ exports.updateDepartment = async (req, res) => {
 exports.deleteDepartment = async (req, res) => {
   try {
     const { id } = req.params;
+    // Menghapus departemen menghapus PIN-nya di sini, tapi level FAC di CUCM tetap turun kalau belum dipulihkan
+    if (await db.masterdepartmentpin.count({ where: { department_id: id, is_limited: true } })) {
+      return res.status(400).json({ error: 'This department has PINs limited in CUCM. Restore them before deleting.' });
+    }
     await db.masterdepartment.destroy({ where: { id } });
     res.json({ message: 'Department deleted successfully' });
   } catch (error) {

@@ -188,7 +188,7 @@
                     class="dropdown-item px-3 py-2 text-xs text-slate-300 hover:bg-white/5 hover:text-white rounded-lg cursor-pointer transition-colors flex items-center justify-between group"
                     :class="{'bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821]/20 hover:text-[#D72821] dark:hover:text-[#D72821]': form.team_id === team.id}"
                   >
-                    <span class="truncate"><span class="font-mono text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{team.team_code}}</span>{{ team.name }}</span>
+                    <span class="truncate"><span class="text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{team.team_code}}</span>{{ team.name }}</span>
                     <CheckCircle2 v-if="form.team_id === team.id" class="w-3 h-3 text-[#D72821]" />
                   </div>
                   <div v-if="filteredTeamsDropdown.length === 0" class="p-4 text-center text-xs text-slate-500">

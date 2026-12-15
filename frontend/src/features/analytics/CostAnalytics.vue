@@ -5,43 +5,17 @@
       <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight"></h2>
       
       <!-- Period Filter -->
-      <div class="glass p-1.5 rounded-2xl flex items-center gap-2 shadow-sm border border-[#D72821]/10">
+      <div class="glass p-1.5 rounded-2xl flex items-center gap-2 relative z-30 shadow-sm border border-[#D72821]/10">
         <div class="flex items-center gap-2 px-3 border-r border-slate-200 dark:border-white/10 py-1">
           <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">From</span>
-          <select 
-            :value="store.startMonth" 
-            @change="e => store.setStartMonth(parseInt(e.target.value))"
-            class="bg-transparent border-none text-xs font-bold outline-none cursor-pointer text-[#D72821] select-red"
-          >
-            <option v-for="(m, i) in ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']" :key="i" :value="i+1" class="text-slate-900">{{ m }}</option>
-          </select>
-          <select 
-            :value="store.startYear" 
-            @change="e => store.setStartYear(e.target.value)"
-            class="bg-transparent border-none text-xs font-bold outline-none cursor-pointer text-[#D72821] select-red"
-          >
-            <option value="2026" class="text-slate-900">2026</option>
-            <option value="2025" class="text-slate-900">2025</option>
-          </select>
+          <BaseSelect inline :modelValue="store.startMonth" @update:modelValue="v => store.setStartMonth(v)" :options="monthOptions" aria-label="startMonth" />
+          <BaseSelect inline :modelValue="store.startYear" @update:modelValue="v => store.setStartYear(v)" :options="yearOptions" aria-label="startYear" />
         </div>
 
         <div class="flex items-center gap-2 px-3 py-1">
           <span class="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-tighter mr-1">To</span>
-          <select 
-            :value="store.endMonth" 
-            @change="e => store.setEndMonth(parseInt(e.target.value))"
-            class="bg-transparent border-none text-xs font-bold outline-none cursor-pointer text-[#D72821] select-red"
-          >
-            <option v-for="(m, i) in ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']" :key="i" :value="i+1" class="text-slate-900">{{ m }}</option>
-          </select>
-          <select 
-            :value="store.endYear" 
-            @change="e => store.setEndYear(e.target.value)"
-            class="bg-transparent border-none text-xs font-bold outline-none cursor-pointer text-[#D72821] select-red"
-          >
-            <option value="2026" class="text-slate-900">2026</option>
-            <option value="2025" class="text-slate-900">2025</option>
-          </select>
+          <BaseSelect inline :modelValue="store.endMonth" @update:modelValue="v => store.setEndMonth(v)" :options="monthOptions" aria-label="endMonth" />
+          <BaseSelect inline :modelValue="store.endYear" @update:modelValue="v => store.setEndYear(v)" :options="yearOptions" aria-label="endYear" />
         </div>
       </div>
     </div>
@@ -345,7 +319,8 @@ import {
   Search as SearchIcon, X as XIcon, ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon
 } from 'lucide-vue-next';
 import axios from '../../utils/axios';
-import { store } from '../../store/billingStore';
+import { store, monthOptions, yearOptions } from '../../store/billingStore';
+import BaseSelect from '../../components/BaseSelect.vue';
 
 const summary = ref([]);
 const topCallers = ref([]);

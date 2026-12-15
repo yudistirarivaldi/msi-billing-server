@@ -40,7 +40,7 @@
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="dept in paginatedTeams" :key="dept.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8 text-sm font-mono font-black text-[#D72821]">{{ dept.team_code }}</td>
+              <td class="p-4 pl-8 text-sm font-black text-[#D72821]">{{ dept.team_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">
                 {{ dept.name }}
               </td>
@@ -151,7 +151,7 @@
                     class="dropdown-item px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-lg cursor-pointer transition-colors flex items-center justify-between group"
                     :class="{'bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821]/20 hover:text-[#D72821] dark:hover:text-[#D72821]': form.department_id === dept.id}"
                   >
-                    <span class="truncate"><span class="font-mono text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{dept.department_code}}</span>{{ dept.name }}</span>
+                    <span class="truncate"><span class="text-[10px] text-slate-600 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-400 mr-2">{{dept.department_code}}</span>{{ dept.name }}</span>
                     <CheckCircle2 v-if="form.department_id === dept.id" class="w-3 h-3 text-[#D72821]" />
                   </div>
                   <div v-if="filteredDeptsDropdown.length === 0" class="p-4 text-center text-xs text-slate-500">

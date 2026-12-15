@@ -4,10 +4,14 @@ import Login from '../features/auth/Login.vue';
 import Dashboard from '../features/dashboard/Dashboard.vue';
 import InvoiceEngine from '../features/invoice/InvoiceEngine.vue';
 import CostAnalytics from '../features/analytics/CostAnalytics.vue';
+import CallLogs from '../features/calls/CallLogs.vue';
+import ImportMonitor from '../features/imports/ImportMonitor.vue';
 import MasterTariffs from '../features/master/MasterTariffs.vue';
 import MasterUsers from '../features/master/MasterUsers.vue';
 import MasterDepartments from '../features/master/MasterDepartments.vue';
 import MasterTeams from '../features/master/MasterTeams.vue';
+import MasterCallTypes from '../features/master/MasterCallTypes.vue';
+import DepartmentProfiles from '../features/master/DepartmentProfiles.vue';
 
 const routes = [
   {
@@ -35,6 +39,18 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/call-logs',
+    name: 'CallLogs',
+    component: CallLogs,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/import-monitor',
+    name: 'ImportMonitor',
+    component: ImportMonitor,
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/master-tariffs',
     name: 'MasterTariffs',
     component: MasterTariffs,
@@ -53,9 +69,21 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/department-profiles',
+    name: 'DepartmentProfiles',
+    component: DepartmentProfiles,
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/master-teams',
     name: 'MasterTeams',
     component: MasterTeams,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/master-call-types',
+    name: 'MasterCallTypes',
+    component: MasterCallTypes,
     meta: { requiresAuth: true }
   }
 ];

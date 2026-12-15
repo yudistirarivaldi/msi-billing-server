@@ -1,5 +1,10 @@
 import { reactive, watch } from 'vue';
 
+const thisYear = new Date().getFullYear();
+export const monthOptions = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((label, i) => ({ value: i + 1, label }));
+// value berupa string karena store menyimpan tahun sebagai string
+export const yearOptions = [thisYear, thisYear - 1].map(y => ({ value: String(y), label: String(y) }));
+
 export const store = reactive({
   // Mengambil bulan dan tahun saat ini secara otomatis (dinamis)
   // getMonth() mengembalikan indeks 0-11, sehingga perlu ditambah 1

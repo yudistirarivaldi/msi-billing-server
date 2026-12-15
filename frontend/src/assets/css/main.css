@@ -3,6 +3,11 @@
 /* Tailwind v4 mengabaikan darkMode di tailwind.config.js; tanpa ini dark: mengikuti setting OS, bukan class .dark */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Font dasar aplikasi: Inter (dimuat di index.html). Tailwind v4 tidak membaca fontFamily dari tailwind.config.js. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
 :root {
   --primary: #D72821;
   --primary-hover: #b91d18;

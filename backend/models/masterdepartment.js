@@ -8,6 +8,14 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: 'department_id',
         as: 'teams'
       });
+      MasterDepartment.hasMany(models.masterdepartmentcalltype, {
+        foreignKey: 'department_id',
+        as: 'access'
+      });
+      MasterDepartment.hasMany(models.masterdepartmentpin, {
+        foreignKey: 'department_id',
+        as: 'pins'
+      });
     }
   }
   
@@ -26,7 +34,12 @@ module.exports = (sequelize, DataTypes) => {
     name: {
       type: DataTypes.STRING(255),
       allowNull: false
-    }
+    },
+    pic_name: { type: DataTypes.STRING(255), allowNull: true },
+    pic_email: { type: DataTypes.STRING(255), allowNull: true },
+    monthly_budget: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
+    alert_threshold: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
+    alert_sent_period: { type: DataTypes.STRING(7), allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartment',

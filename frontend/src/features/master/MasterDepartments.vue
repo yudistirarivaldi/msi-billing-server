@@ -39,7 +39,7 @@
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="dept in paginatedDepartments" :key="dept.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 text-sm font-mono font-black text-[#D72821]">{{ dept.department_code }}</td>
+              <td class="p-4 text-sm font-black text-[#D72821]">{{ dept.department_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">
                 {{ dept.name }}
               </td>
