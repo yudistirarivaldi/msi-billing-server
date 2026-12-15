@@ -54,9 +54,9 @@ onMounted(() => {
 <style>
 @import './assets/css/main.css';
 
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
+/* Halaman lama langsung hilang (mode out-in menunggu leave selesai), hanya halaman baru yang fade in */
+.fade-enter-active {
+  transition: opacity 0.15s ease;
 }
 
 .fade-enter-from,

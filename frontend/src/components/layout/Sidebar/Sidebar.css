@@ -20,7 +20,8 @@
     border-radius: 1rem;
     font-size: 0.875rem;
     font-weight: 600;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid transparent;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     color: #94a3b8;
 }
 
@@ -32,7 +33,7 @@
 .nav-link.active {
     background-color: rgba(215, 40, 33, 0.1);
     color: #D72821;
-    border: 1px solid rgba(215, 40, 33, 0.25);
+    border-color: rgba(215, 40, 33, 0.25);
     box-shadow: 0 10px 15px -3px rgba(215, 40, 33, 0.15);
 }
 

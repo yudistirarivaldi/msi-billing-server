@@ -18,7 +18,12 @@
     </div>
     
     <nav class="flex-1 px-4 mt-8 space-y-2">
-      <p class="nav-label px-4 mb-4">Main Menu</p>
+      <button type="button" @click="openMain = !openMain" :aria-expanded="openMain" class="nav-label w-full flex items-center justify-between px-4 mb-4 hover:text-[#D72821] transition-colors">
+        <span>Main Menu</span>
+        <ChevronDown class="w-3.5 h-3.5 transition-transform duration-300 motion-reduce:transition-none" :class="openMain ? '' : '-rotate-90'" />
+      </button>
+      <div :class="['grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none', openMain ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']" :inert="openMain ? null : ''">
+      <div class="overflow-hidden space-y-2">
       
       <router-link 
         to="/"
@@ -65,9 +70,17 @@
         <span class="whitespace-nowrap">Import Monitor</span>
       </router-link>
 
-      <div class="pt-4 pb-2">
-        <p class="nav-label px-4 mb-2">Master Data</p>
       </div>
+      </div>
+
+      <div class="pt-4 pb-2">
+        <button type="button" @click="openMaster = !openMaster" :aria-expanded="openMaster" class="nav-label w-full flex items-center justify-between px-4 mb-2 hover:text-[#D72821] transition-colors">
+          <span>Master Data</span>
+          <ChevronDown class="w-3.5 h-3.5 transition-transform duration-300 motion-reduce:transition-none" :class="openMaster ? '' : '-rotate-90'" />
+        </button>
+      </div>
+      <div :class="['grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none', openMaster ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']" :inert="openMaster ? null : ''">
+      <div class="overflow-hidden space-y-2">
 
       <router-link 
         to="/master-call-types"
@@ -122,6 +135,17 @@
         <Users class="w-5 h-5 flex-shrink-0" /> 
         <span class="whitespace-nowrap">Users</span>
       </router-link>
+
+      <router-link 
+        to="/accounts"
+        class="nav-link group"
+        active-class="active"
+      >
+        <UserCog class="w-5 h-5 flex-shrink-0" /> 
+        <span class="whitespace-nowrap">Accounts</span>
+      </router-link>
+      </div>
+      </div>
     </nav>
 
     <!-- Profile Area -->
@@ -149,7 +173,11 @@
 </template>
 
 <script setup>
-import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Banknote, Network, Briefcase, Tags, LayoutGrid, FolderInput } from 'lucide-vue-next';
+import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Banknote, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, ChevronDown } from 'lucide-vue-next';
+import { ref } from 'vue';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';
+
+const openMain = ref(true);
+const openMaster = ref(true);
 </script>
