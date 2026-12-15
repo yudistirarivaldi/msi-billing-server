@@ -32,7 +32,8 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
-              <th class="p-4 pl-8">Extension</th>
+              <th class="p-4 pl-8 w-12">#</th>
+              <th class="p-4">Extension</th>
               <th class="p-4">Name</th>
               <th class="p-4">Department & Team</th>
               <th class="p-4 min-w-[200px]">Quota Usage</th>
@@ -41,7 +42,8 @@
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
             <tr v-for="(user, index) in paginatedUsers" :key="user.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8">
+              <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + index + 1 }}</td>
+              <td class="p-4">
                 <div class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
                   <span class="text-[9px] font-black text-slate-600 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ user.extension }}</span>
                 </div>
@@ -94,7 +96,7 @@
               </td>
             </tr>
             <tr v-if="paginatedUsers.length === 0">
-              <td colspan="5" class="p-8 text-center text-slate-500">No users found.</td>
+              <td colspan="6" class="p-8 text-center text-slate-500">No users found.</td>
             </tr>
           </tbody>
         </table>

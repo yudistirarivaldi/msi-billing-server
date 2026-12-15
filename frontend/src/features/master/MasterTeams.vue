@@ -32,15 +32,17 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
-              <th class="p-4 pl-8 w-48">Team Code</th>
+              <th class="p-4 pl-8 w-12">#</th>
+              <th class="p-4 w-48">Team Code</th>
               <th class="p-4">Team Name</th>
               <th class="p-4">Department (Parent)</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-            <tr v-for="dept in paginatedTeams" :key="dept.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8 text-sm font-black text-[#D72821]">{{ dept.team_code }}</td>
+            <tr v-for="(dept, i) in paginatedTeams" :key="dept.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
+              <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + i + 1 }}</td>
+              <td class="p-4 text-sm font-black text-[#D72821]">{{ dept.team_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">
                 {{ dept.name }}
               </td>
@@ -57,7 +59,7 @@
               </td>
             </tr>
             <tr v-if="paginatedTeams.length === 0">
-              <td colspan="4" class="p-8 text-center text-slate-500">No teams found.</td>
+              <td colspan="5" class="p-8 text-center text-slate-500">No teams found.</td>
             </tr>
           </tbody>
         </table>

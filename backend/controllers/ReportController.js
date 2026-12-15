@@ -805,10 +805,10 @@ class ReportController {
                     files.push({ name: e.name, size: st.size, modified: stamp ? new Date(parseInt(stamp[1])) : st.mtime });
                 }
                 files.sort((a, b) => b.modified - a.modified);
-                folders[name] = { count: files.length, files: files.slice(0, 50) };
+                folders[name] = { count: files.length, files };
             }
             const [last] = await sequelize.query('SELECT MAX(normalized_time) AS last_call, COUNT(*) AS total_calls FROM calls_processed', { type: QueryTypes.SELECT });
-            const logs = await db.cdrimportlog.findAll({ order: [['id', 'DESC']], limit: 50, raw: true });
+            const logs = await db.cdrimportlog.findAll({ order: [['id', 'DESC']], limit: 500, raw: true });
             res.json({ success: true, data: { folders, logs, lastCall: last.last_call, totalCalls: parseInt(last.total_calls) } });
         } catch (error) {
             log.error(`Error in getImportStatus: ${error.stack || error}`);

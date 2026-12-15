@@ -240,7 +240,7 @@ const fetchCallTypes = async () => {
     console.error('Failed to fetch call types', err);
   }
 };
-const limit = 25;
+const limit = 10;
 
 const calls = ref([]);
 const total = ref(0);

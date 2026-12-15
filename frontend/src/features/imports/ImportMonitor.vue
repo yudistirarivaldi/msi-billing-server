@@ -48,19 +48,21 @@
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest">
               <tr>
-                <th class="p-5 pl-8">File</th>
+                <th class="p-5 pl-8 w-12">#</th>
+                <th class="p-5">File</th>
                 <th class="p-5 text-right">Size</th>
                 <th class="p-5 pr-8">Modified</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-              <tr v-for="f in status.folders[tab].files" :key="f.name" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
-                <td class="p-5 pl-8 text-xs font-bold break-all">{{ f.name }}</td>
+              <tr v-for="(f, i) in paged" :key="f.name" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
+                <td class="p-5 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * perPage + i + 1 }}</td>
+                <td class="p-5 text-xs font-bold break-all">{{ f.name }}</td>
                 <td class="p-5 text-right text-xs font-bold text-slate-500 tabular-nums whitespace-nowrap">{{ size(f.size) }}</td>
                 <td class="p-5 pr-8 text-xs font-bold text-slate-500 tabular-nums whitespace-nowrap">{{ when(f.modified) }}</td>
               </tr>
               <tr v-if="status.folders[tab].count === 0">
-                <td colspan="3" class="p-12 text-center text-sm text-slate-500">{{ emptyText[tab] }}</td>
+                <td colspan="4" class="p-12 text-center text-sm text-slate-500">{{ emptyText[tab] }}</td>
               </tr>
             </tbody>
           </table>
@@ -69,7 +71,8 @@
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest">
               <tr>
-                <th class="p-5 pl-8">Time</th>
+                <th class="p-5 pl-8 w-12">#</th>
+                <th class="p-5">Time</th>
                 <th class="p-5">File</th>
                 <th class="p-5 text-center">Status</th>
                 <th class="p-5 text-right">Imported</th>
@@ -79,8 +82,9 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-              <tr v-for="l in status.logs" :key="l.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
-                <td class="p-5 pl-8 text-xs font-bold text-slate-500 tabular-nums whitespace-nowrap">{{ when(l.created_at) }}</td>
+              <tr v-for="(l, i) in paged" :key="l.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
+                <td class="p-5 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * perPage + i + 1 }}</td>
+                <td class="p-5 text-xs font-bold text-slate-500 tabular-nums whitespace-nowrap">{{ when(l.created_at) }}</td>
                 <td class="p-5 text-xs font-bold break-all">{{ l.file_name }}</td>
                 <td class="p-5 text-center">
                   <span :class="['px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border',
@@ -92,20 +96,41 @@
                 <td class="p-5 pr-8 text-xs text-slate-600 dark:text-slate-400 break-words max-w-md">{{ l.error_message || '-' }}</td>
               </tr>
               <tr v-if="status.logs.length === 0">
-                <td colspan="7" class="p-12 text-center text-sm text-slate-500">No imports recorded yet.</td>
+                <td colspan="8" class="p-12 text-center text-sm text-slate-500">No imports recorded yet.</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-if="tab !== 'log' && status.folders[tab].count > 50" class="p-4 text-[11px] text-slate-500 border-t border-white/5">Showing the 50 newest of {{ status.folders[tab].count }} files.</p>
+        <div v-if="rows.length > 0" class="p-6 border-t border-slate-100 dark:border-white/5 flex justify-between items-center bg-slate-50/50 dark:bg-white/[0.01]">
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">
+            Page {{ currentPage }} of {{ totalPages }}
+          </span>
+          <div class="flex items-center gap-2">
+            <button @click="currentPage--" :disabled="currentPage === 1" aria-label="Previous page"
+                    class="p-2.5 rounded-xl bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all shadow-md shadow-[#D72821]/15 flex items-center justify-center border border-transparent">
+              <ChevronLeft class="w-4 h-4" />
+            </button>
+            <div class="flex gap-1.5 px-2">
+              <button v-for="page in visiblePages" :key="page" @click="currentPage = page"
+                      class="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black transition-all"
+                      :class="currentPage === page ? 'bg-[#D72821] text-white shadow-md shadow-[#D72821]/20' : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-400'">
+                {{ page }}
+              </button>
+            </div>
+            <button @click="currentPage++" :disabled="currentPage >= totalPages" aria-label="Next page"
+                    class="p-2.5 rounded-xl bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all shadow-md shadow-[#D72821]/15 flex items-center justify-center border border-transparent">
+              <ChevronRight class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { FolderInput } from 'lucide-vue-next';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { FolderInput, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import '../invoice/InvoiceEngine.css';
 
@@ -118,6 +143,18 @@ const tabs = [
   { key: 'failed_import', label: 'Failed' },
   { key: 'log', label: 'Log' }
 ];
+const currentPage = ref(1);
+const perPage = 10;
+const rows = computed(() => (!status.value ? [] : tab.value === 'log' ? status.value.logs : status.value.folders[tab.value].files));
+const totalPages = computed(() => Math.ceil(rows.value.length / perPage) || 1);
+const paged = computed(() => rows.value.slice((currentPage.value - 1) * perPage, currentPage.value * perPage));
+const visiblePages = computed(() => {
+  const start = Math.max(1, Math.min(currentPage.value - 2, totalPages.value - 4));
+  return Array.from({ length: Math.min(5, totalPages.value) }, (_, i) => start + i);
+});
+watch(tab, () => { currentPage.value = 1; });
+watch(totalPages, (n) => { if (currentPage.value > n) currentPage.value = n; });
+
 const emptyText = {
   incoming: 'No files waiting. New files are picked up as soon as they arrive.',
   success_import: 'No imported files yet.',

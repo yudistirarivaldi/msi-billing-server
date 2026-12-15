@@ -25,7 +25,8 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
-              <th class="p-4 pl-8 w-64">Name</th>
+              <th class="p-4 pl-8 w-12">#</th>
+              <th class="p-4 w-64">Name</th>
               <th class="p-4">Description</th>
               <th class="p-4">Matches when</th>
               <th class="p-4 text-center">Billing</th>
@@ -34,8 +35,9 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-            <tr v-for="type in callTypes" :key="type.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8 whitespace-nowrap">
+            <tr v-for="(type, i) in callTypes" :key="type.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
+              <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ i + 1 }}</td>
+              <td class="p-4 whitespace-nowrap">
                 <span class="text-sm font-black text-[#D72821]">{{ type.name }}</span>
                 <span v-if="type.is_system" class="ml-2 px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10">Built-in</span>
               </td>
@@ -62,7 +64,7 @@
               </td>
             </tr>
             <tr v-if="callTypes.length === 0">
-              <td colspan="6" class="p-8 text-center text-slate-500">No call types found.</td>
+              <td colspan="7" class="p-8 text-center text-slate-500">No call types found.</td>
             </tr>
           </tbody>
         </table>

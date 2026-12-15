@@ -110,7 +110,8 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
-              <th class="p-4 pl-8">Kode PP</th>
+              <th class="p-4 pl-8 w-12">#</th>
+              <th class="p-4">Kode PP</th>
               <th class="p-4">Name</th>
               <th class="p-4">PIC</th>
               <th class="p-4 text-right">Budget</th>
@@ -122,8 +123,9 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-            <tr v-for="d in paged" :key="d.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
-              <td class="p-4 pl-8 font-black text-[#D72821] whitespace-nowrap">{{ d.department_code }}</td>
+            <tr v-for="(d, i) in paged" :key="d.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
+              <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * perPage + i + 1 }}</td>
+              <td class="p-4 font-black text-[#D72821] whitespace-nowrap">{{ d.department_code }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">{{ d.name }}</td>
               <td class="p-4 text-xs text-slate-600 dark:text-slate-400">{{ d.pic_name || '-' }}</td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.monthly_budget > 0 ? rp(d.monthly_budget) : '-' }}</td>
@@ -340,9 +342,9 @@ const filtered = computed(() => {
 
 // Grid 3 kolom: 9 kartu; list: 10 baris
 const currentPage = ref(1);
-const perPage = computed(() => (view.value === 'grid' ? 9 : 10));
-const totalPages = computed(() => Math.ceil(filtered.value.length / perPage.value) || 1);
-const paged = computed(() => filtered.value.slice((currentPage.value - 1) * perPage.value, currentPage.value * perPage.value));
+const perPage = 10;
+const totalPages = computed(() => Math.ceil(filtered.value.length / perPage) || 1);
+const paged = computed(() => filtered.value.slice((currentPage.value - 1) * perPage, currentPage.value * perPage));
 const visiblePages = computed(() => {
   const start = Math.max(1, Math.min(currentPage.value - 2, totalPages.value - 4));
   return Array.from({ length: Math.min(5, totalPages.value) }, (_, i) => start + i);

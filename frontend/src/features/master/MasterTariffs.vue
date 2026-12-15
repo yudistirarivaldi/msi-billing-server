@@ -32,7 +32,8 @@
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest font-bold">
             <tr>
-              <th class="p-4 pl-8">Prefix</th>
+              <th class="p-4 pl-8 w-12">#</th>
+              <th class="p-4">Prefix</th>
               <th class="p-4 text-center">Type</th>
               <th class="p-4">Description</th>
               <th class="p-4 text-right">Rate/Sec</th>
@@ -40,8 +41,9 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-            <tr v-for="tariff in paginatedTariffs" :key="tariff.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-              <td class="p-4 pl-8 text-sm font-black text-[#D72821]">{{ tariff.prefix }}</td>
+            <tr v-for="(tariff, i) in paginatedTariffs" :key="tariff.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
+              <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + i + 1 }}</td>
+              <td class="p-4 text-sm font-black text-[#D72821]">{{ tariff.prefix }}</td>
               <td class="p-4 text-center">
                 <span :class="[
                   'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border border-[#D72821]/10',
@@ -64,7 +66,7 @@
               </td>
             </tr>
             <tr v-if="paginatedTariffs.length === 0">
-              <td colspan="5" class="p-8 text-center text-slate-500">No tariffs found.</td>
+              <td colspan="6" class="p-8 text-center text-slate-500">No tariffs found.</td>
             </tr>
           </tbody>
         </table>
