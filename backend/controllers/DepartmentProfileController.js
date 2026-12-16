@@ -1,8 +1,11 @@
-const { fn, literal, QueryTypes } = require('sequelize');
+const { fn, literal, Op, QueryTypes } = require('sequelize');
 const db = require('../models');
-const { monthRange, usageByDepartment } = require('../services/departmentUsage');
+const { monthRange, periodKey, currentPeriod, usageByDepartment, topupsByDepartment, budgetsFor, budgetStatus } = require('../services/departmentUsage');
 const { checkDepartments } = require('../services/departmentAlerts');
 const facLimit = require('../services/facLimit');
+const { syncPins } = require('../services/facSync');
+const cucm = require('../services/cucmService');
+const { logEvent } = require('../services/departmentEvents');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RANGE = 1000;
@@ -11,6 +14,10 @@ const MAX_PINS = 5000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sendError = (res, error) => res.status(error.status || 500).json({ message: error.message });
 
+const by = (req) => req.user?.username || null;
+const rupiah = (n) => `Rp ${Math.round(Number(n)).toLocaleString('en-US')}`;
+const monthLabel = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
 const money = (value, label) => {
   if (value === undefined || value === null || value === '') return 0;
   const n = Number(value);
@@ -18,7 +25,7 @@ const money = (value, label) => {
   return n;
 };
 
-// Validasi body profil; access = rate khusus departemen per tipe panggilan (rate_per_second kosong = pakai rate tipe)
+// Validasi body profil. Rate tipe panggilan hanya diatur di menu Call Types.
 const parseProfile = async (body) => {
   const text = (v, label, max, required) => {
     const s = String(v ?? '').trim();
@@ -33,28 +40,21 @@ const parseProfile = async (body) => {
     name: text(body.name, 'Name', 255, true),
     pic_name: text(body.pic_name, 'PIC name', 255),
     pic_email: picEmail,
-    monthly_budget: money(body.monthly_budget, 'Monthly budget'),
     alert_threshold: money(body.alert_threshold, 'Alert threshold')
   };
 
-  if (!Array.isArray(body.access)) throw fail(400, 'access must be a list');
-  const access = body.access.map((a) => {
-    const callTypeId = Number(a.call_type_id);
-    if (!Number.isInteger(callTypeId)) throw fail(400, 'Each access entry needs a call_type_id');
-    const rate = a.rate_per_second === null || a.rate_per_second === undefined || a.rate_per_second === ''
-      ? null : Number(a.rate_per_second);
-    if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 999999.9999)) throw fail(400, 'Rate per second must be a number of 0 or more');
-    return { call_type_id: callTypeId, rate_per_second: rate };
-  });
-  if (new Set(access.map(a => a.call_type_id)).size !== access.length) throw fail(400, 'Duplicate call type in access');
-  const known = await db.mastercalltype.count({ where: { id: access.map(a => a.call_type_id) } });
-  if (known !== access.length) throw fail(400, 'Unknown call type in access');
-  return { profile, access };
+  // Budget bulanan berlaku mulai budget_from (YYYY-MM, bawaan bulan ini). Bulan yang sudah lewat tidak boleh diubah.
+  const period = body.budget_from ? String(body.budget_from) : currentPeriod();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw fail(400, 'budget_from must be YYYY-MM');
+  if (period < currentPeriod()) throw fail(400, 'A budget change can start this month or later');
+  const budget = { amount: money(body.monthly_budget, 'Monthly budget'), period };
+  return { profile, budget };
 };
 
-const saveAccess = (departmentId, access, transaction) => db.masterdepartmentcalltype
-  .destroy({ where: { department_id: departmentId }, transaction })
-  .then(() => db.masterdepartmentcalltype.bulkCreate(access.map(a => ({ ...a, department_id: departmentId })), { transaction }));
+const saveBudget = (departmentId, { amount, period }, who, transaction) => db.sequelize.query(
+  `INSERT INTO master_department_budgets (department_id, period, amount, created_by, created_at) VALUES (:id, :period, :amount, :who, now())
+   ON CONFLICT (department_id, period) DO UPDATE SET amount = EXCLUDED.amount, created_by = EXCLUDED.created_by, created_at = now()`,
+  { replacements: { id: departmentId, period, amount, who }, transaction });
 
 // Nama departemen jadi pengenalnya, jadi tidak boleh kembar (tanpa beda huruf besar/kecil)
 const assertNameFree = async (name, exceptId, transaction) => {
@@ -72,56 +72,64 @@ exports.getProfiles = async (req, res) => {
     if (month < 1 || month > 12) throw fail(400, 'month must be 1-12');
     const { start, end } = monthRange(month, year);
 
-    const [departments, usageRows, pinCounts] = await Promise.all([
-      db.masterdepartment.findAll({
-        include: [{ model: db.masterdepartmentcalltype, as: 'access', include: [{ model: db.mastercalltype, as: 'callType', attributes: ['name'] }] }],
-        order: [['name', 'ASC']]
-      }),
-      usageByDepartment(start, end),
+    const [departments, usageRows, topups, pinCounts, budgets, nowBudgets, upcomingRows] = await Promise.all([
+      db.masterdepartment.findAll({ order: [['name', 'ASC']] }),
+      usageByDepartment(start, end, { budget: true }),
+      topupsByDepartment(start, end),
       db.masterdepartmentpin.findAll({
         attributes: ['department_id', [fn('COUNT', '*'), 'n'],
-          [literal('COUNT(*) FILTER (WHERE is_limited)'), 'limited'],
-          [literal('COUNT(*) FILTER (WHERE NOT is_limited AND NOT is_excluded)'), 'limitable']],
+          [literal('COUNT(*) FILTER (WHERE is_limited)'), 'limited']],
         group: ['department_id'], raw: true
-      })
+      }),
+      budgetsFor(periodKey(month, year)),
+      budgetsFor(currentPeriod()),
+      db.sequelize.query('SELECT department_id, period, amount FROM master_department_budgets WHERE period > :p ORDER BY period',
+        { replacements: { p: currentPeriod() }, type: QueryTypes.SELECT })
     ]);
     const usage = new Map(usageRows.map(r => [r.department_id, r]));
     const pins = new Map(pinCounts.map(r => [r.department_id, r]));
 
     const data = departments.map((d) => {
       const u = usage.get(d.id);
-      const budget = parseFloat(d.monthly_budget);
+      const topup = topups.get(d.id);
+      const base = budgets.get(d.id) || 0;
+      const budget = base + (topup ? topup.total : 0);
       const used = u ? parseFloat(u.total_cost) : 0;
+      const topupTotal = topup ? topup.total : 0;
       return {
         id: d.id,
         name: d.name,
         pic_name: d.pic_name,
         pic_email: d.pic_email,
-        monthly_budget: budget,
+        // Budget dasar bulan yang dipilih; current_budget = bulan berjalan (isi form); upcoming = perubahan yang belum berlaku
+        monthly_budget: base,
+        current_budget: nowBudgets.get(d.id) || 0,
+        upcoming_budgets: upcomingRows.filter(r => r.department_id === d.id).map(r => ({ period: r.period, amount: parseFloat(r.amount) })),
+        budget,
+        topup_total: topupTotal,
+        topup_count: topup ? topup.count : 0,
+        // Bagian talangan yang terpakai (pemakaian di atas budget dasar); sisanya hangus saat reset bulanan.
+        topup_used: base > 0 ? Math.min(topupTotal, Math.max(0, used - base)) : 0,
+        excluded_usage: u ? parseFloat(u.excluded_cost) : 0,
         alert_threshold: parseFloat(d.alert_threshold),
         usage: used,
         total_calls: u ? parseInt(u.total_calls, 10) : 0,
         remaining: budget - used,
         pin_count: pins.has(d.id) ? parseInt(pins.get(d.id).n, 10) : 0,
-        limited_pins: pins.has(d.id) ? parseInt(pins.get(d.id).limited, 10) : 0,
-        limitable_pins: pins.has(d.id) ? parseInt(pins.get(d.id).limitable, 10) : 0,
-        access: d.access.map(a => ({
-          call_type_id: a.call_type_id,
-          call_type: a.callType.name,
-          rate_per_second: a.rate_per_second === null ? null : parseFloat(a.rate_per_second)
-        }))
+        limited_pins: pins.has(d.id) ? parseInt(pins.get(d.id).limited, 10) : 0
       };
     });
 
     const unmapped = usage.get(null);
     const mappedUsage = data.reduce((sum, d) => sum + d.usage, 0);
+    const excludedUsage = data.reduce((sum, d) => sum + d.excluded_usage, 0);
     const unmappedCost = unmapped ? parseFloat(unmapped.total_cost) : 0;
-    const totalBudget = data.reduce((sum, d) => sum + d.monthly_budget, 0);
+    const totalBudget = data.reduce((sum, d) => sum + d.monthly_budget + d.topup_total, 0);
     res.json({
       period: { month, year },
       data,
       unmapped: { total_cost: unmappedCost, total_calls: unmapped ? parseInt(unmapped.total_calls, 10) : 0 },
-      totals: { budget: totalBudget, usage: mappedUsage, remaining: totalBudget - mappedUsage, all_cost: mappedUsage + unmappedCost }
+      totals: { budget: totalBudget, usage: mappedUsage, remaining: totalBudget - mappedUsage, all_cost: mappedUsage + excludedUsage + unmappedCost }
     });
   } catch (error) {
     sendError(res, error);
@@ -130,13 +138,14 @@ exports.getProfiles = async (req, res) => {
 
 exports.createProfile = async (req, res) => {
   try {
-    const { profile, access } = await parseProfile(req.body);
+    const { profile, budget } = await parseProfile(req.body);
     const id = await db.sequelize.transaction(async (transaction) => {
       await assertNameFree(profile.name, null, transaction);
       const dept = await db.masterdepartment.create(profile, { transaction });
-      await saveAccess(dept.id, access, transaction);
+      await saveBudget(dept.id, budget, by(req), transaction);
       return dept.id;
     });
+    await logEvent(id, 'profile', `Department created, monthly budget ${rupiah(budget.amount)} from ${monthLabel(budget.period)}`, by(req));
     checkDepartments(id).catch(() => {});
     res.status(201).json({ id });
   } catch (error) {
@@ -144,19 +153,44 @@ exports.createProfile = async (req, res) => {
   }
 };
 
+// Setelah top up: kalau sisa jatah bulan ini positif, PIN departemen yang sedang dibatasi dikembalikan.
+// Gagal di CUCM (atau CUCM belum diatur) tidak menggagalkan top up; hasilnya dikembalikan ke layar.
+const restoreIfFunded = async (id, who) => {
+  const [status] = await budgetStatus(id);
+  const limited = await db.masterdepartmentpin.count({ where: { department_id: id, is_limited: true, limit_reason: 'department' } });
+  if (!limited || !status || status.remaining <= 0) return null;
+  try {
+    return await facLimit.restoreDepartment(id, who, 'department');
+  } catch (error) {
+    return { error: error.message };
+  }
+};
+
 exports.updateProfile = async (req, res) => {
   try {
     const { id } = req.params;
-    const { profile, access } = await parseProfile(req.body);
+    const { profile, budget } = await parseProfile(req.body);
+    const changes = [];
+    let budgetNow = false;
     await db.sequelize.transaction(async (transaction) => {
       const dept = await db.masterdepartment.findByPk(id, { transaction });
       if (!dept) throw fail(404, 'Department not found');
       await assertNameFree(profile.name, id, transaction);
+      // Bandingkan dengan budget yang berlaku di bulan mulai; perubahan disimpan sebagai riwayat, bulan sebelumnya tidak berubah
+      const before = (await budgetsFor(budget.period)).get(id) || 0;
+      if (before !== budget.amount) {
+        await saveBudget(id, budget, by(req), transaction);
+        budgetNow = budget.period === currentPeriod();
+        changes.push(`Monthly budget ${rupiah(before)} to ${rupiah(budget.amount)} from ${monthLabel(budget.period)}`);
+      }
+      if (parseFloat(dept.alert_threshold) !== profile.alert_threshold) changes.push(`Alert threshold ${rupiah(dept.alert_threshold)} to ${rupiah(profile.alert_threshold)}`);
       await dept.update(profile, { transaction });
-      await saveAccess(id, access, transaction);
     });
+    if (changes.length) await logEvent(id, 'profile', changes.join('; '), by(req));
     // Jatah atau batas yang berubah bisa langsung memicu (atau mereset) email threshold
     checkDepartments(id).catch(() => {});
+    // Budget bulan ini naik: PIN yang dibatasi karena jatah departemen dipulihkan bila sisanya kini positif
+    if (budgetNow) await restoreIfFunded(id, by(req)).catch(() => {});
     res.json({ id });
   } catch (error) {
     sendError(res, error);
@@ -195,7 +229,7 @@ exports.getPins = async (req, res) => {
 
     const pins = await db.masterdepartmentpin.findAll({
       where: { department_id: req.params.id },
-      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited'],
+      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited', 'limit_reason', 'user_quota'],
       order: [['pin', 'ASC']],
       raw: true
     });
@@ -211,6 +245,7 @@ exports.getPins = async (req, res) => {
       const rows = usage.filter(u => u.pin === p.pin);
       return {
         ...p,
+        user_quota: p.user_quota === null ? null : parseFloat(p.user_quota),
         owner_name: ownerOf.get(p.pin) || null,
         calls: rows.reduce((n, r) => n + parseInt(r.calls, 10), 0),
         duration: rows.reduce((n, r) => n + parseInt(r.duration, 10), 0),
@@ -249,6 +284,11 @@ exports.addPins = async (req, res) => {
         { replacements: { id, pins: fresh } });
     }
 
+    if (fresh.length) await logEvent(id, 'pin', `${fresh.length} PIN added: ${fresh.slice(0, 5).join(', ')}${fresh.length > 5 ? ', ...' : ''}`, by(req));
+    // Deskripsi dan level PIN baru diambil dari CUCM bila terhubung; gagal tidak menggagalkan penambahan PIN.
+    if (fresh.length && cucm.isConfigured()) {
+      await syncPins(await db.masterdepartmentpin.findAll({ where: { pin: fresh } }), by(req)).catch(() => {});
+    }
     res.json({
       added: fresh.length,
       already_in_department: existing.filter(p => p.department_id === id).length,
@@ -262,7 +302,7 @@ exports.addPins = async (req, res) => {
 exports.updatePin = async (req, res) => {
   try {
     // Hanya field yang dikirim yang diubah
-    const { is_excluded, description, authorization_level } = req.body;
+    const { is_excluded, description, authorization_level, user_quota } = req.body;
     const changes = {};
     if (is_excluded !== undefined) {
       if (typeof is_excluded !== 'boolean') throw fail(400, 'is_excluded must be true or false');
@@ -278,9 +318,28 @@ exports.updatePin = async (req, res) => {
       if (raw !== null && !(Number.isInteger(raw) && raw >= 0 && raw <= 255)) throw fail(400, 'Authorization level must be a whole number from 0 to 255');
       changes.authorization_level = raw;
     }
+    if (user_quota !== undefined) {
+      // Kosong = tanpa kuota user
+      const raw = user_quota === null || user_quota === '' ? null : Number(user_quota);
+      if (raw !== null && !(Number.isFinite(raw) && raw > 0 && raw <= 1e12)) throw fail(400, 'User quota must be more than 0, or empty for no quota');
+      changes.user_quota = raw;
+    }
     if (Object.keys(changes).length === 0) throw fail(400, 'Nothing to update');
-    const [count] = await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
-    if (!count) throw fail(404, 'PIN not found');
+    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'authorization_level', 'user_quota', 'is_excluded'] });
+    if (!pin) throw fail(404, 'PIN not found');
+    await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
+    const notes = [];
+    if (changes.is_excluded !== undefined) notes.push(changes.is_excluded ? 'excluded from limit' : 'no longer excluded');
+    if (changes.authorization_level !== undefined && changes.authorization_level !== pin.authorization_level) notes.push(`level ${pin.authorization_level ?? '-'} to ${changes.authorization_level ?? '-'}`);
+    const oldQuota = pin.user_quota === null ? null : parseFloat(pin.user_quota);
+    const quotaChanged = changes.user_quota !== undefined && changes.user_quota !== oldQuota;
+    if (quotaChanged) notes.push(`user quota ${changes.user_quota === null ? 'removed' : rupiah(changes.user_quota)}`);
+    if (notes.length) await logEvent(pin.department_id, 'pin', `PIN ${pin.pin}: ${notes.join(', ')}`, by(req));
+    // Kuota atau Exclude yang berubah langsung berlaku: pulihkan yang kini di bawah kuota, batasi yang di atasnya. Gagal di CUCM tidak menggagalkan simpan.
+    if (quotaChanged || (changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded)) {
+      await facLimit.restoreUserLimited(pin.department_id, by(req)).catch(() => {});
+      await facLimit.limitOverUserQuota().catch(() => {});
+    }
     res.json({ id: req.params.id, ...changes });
   } catch (error) {
     sendError(res, error);
@@ -289,19 +348,12 @@ exports.updatePin = async (req, res) => {
 
 exports.deletePin = async (req, res) => {
   try {
-    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['is_limited'] });
+    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'is_limited'] });
     if (pin && pin.is_limited) throw fail(400, 'This PIN is limited in CUCM. Restore it before removing it.');
     const count = await db.masterdepartmentpin.destroy({ where: { id: req.params.id } });
     if (!count) throw fail(404, 'PIN not found');
+    await logEvent(pin.department_id, 'pin', `PIN ${pin.pin} removed`, by(req));
     res.json({ message: 'PIN deleted' });
-  } catch (error) {
-    sendError(res, error);
-  }
-};
-
-exports.limitProfile = async (req, res) => {
-  try {
-    res.json(await facLimit.limitDepartment(req.params.id));
   } catch (error) {
     sendError(res, error);
   }
@@ -309,7 +361,97 @@ exports.limitProfile = async (req, res) => {
 
 exports.restoreProfile = async (req, res) => {
   try {
-    res.json(await facLimit.restoreDepartment(req.params.id));
+    res.json(await facLimit.restoreDepartment(req.params.id, by(req)));
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Riwayat top up satu departemen untuk bulan yang dipilih (default bulan berjalan), terbaru di atas.
+exports.getTopups = async (req, res) => {
+  try {
+    const now = new Date();
+    const month = parseInt(req.query.month, 10) || now.getMonth() + 1;
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+    if (month < 1 || month > 12) throw fail(400, 'month must be 1-12');
+    const { start, end } = monthRange(month, year);
+    const rows = await db.masterdepartmenttopup.findAll({
+      where: { department_id: req.params.id, created_at: { [Op.between]: [start, end] } },
+      attributes: ['id', 'amount', 'note', 'created_by', 'created_at'],
+      order: [['created_at', 'DESC']]
+    });
+    res.json(rows.map(r => ({ ...r.toJSON(), amount: parseFloat(r.amount) })));
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Top up menambah jatah bulan ini saja dan bukan biaya di Invoice. Mencatat siapa dan kapan.
+exports.createTopup = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const amount = money(req.body.amount, 'Amount');
+    if (amount <= 0) throw fail(400, 'Amount must be more than 0');
+    const note = String(req.body.note || '').trim().slice(0, 255) || null;
+    if (!(await db.masterdepartment.findByPk(id, { attributes: ['id'] }))) throw fail(404, 'Department not found');
+    await db.masterdepartmenttopup.create({ department_id: id, amount, note, created_by: by(req) });
+    await logEvent(id, 'topup', `Temporary balance ${rupiah(amount)}${note ? ` (${note})` : ''}`, by(req));
+    checkDepartments(id).catch(() => {});
+    res.status(201).json({ id, restore: await restoreIfFunded(id, by(req)) });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Riwayat kejadian satu departemen, terbaru di atas (maks. 200).
+exports.getEvents = async (req, res) => {
+  try {
+    const rows = await db.masterdepartmentevent.findAll({
+      where: { department_id: req.params.id },
+      attributes: ['id', 'type', 'message', 'created_by', 'created_at'],
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
+      limit: 200,
+      raw: true
+    });
+    res.json(rows);
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Pemakaian satu departemen untuk bulan yang dipilih: per tipe panggilan dan per hari (WIB). Semua PIN ikut, termasuk yang di-Exclude.
+exports.getUsage = async (req, res) => {
+  try {
+    const now = new Date();
+    const month = parseInt(req.query.month, 10) || now.getMonth() + 1;
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+    if (month < 1 || month > 12) throw fail(400, 'month must be 1-12');
+    const { start, end } = monthRange(month, year);
+    // Departemen panggilan sama dengan usageByDepartment: dari PIN, kalau tidak dari team user.
+    const base = `FROM calls_processed c
+      LEFT JOIN master_users_extensions u ON u.id = c.user_id
+      LEFT JOIN master_teams t ON t.id = u.team_id
+      WHERE COALESCE(c.department_id, t.department_id) = :id AND c.normalized_time BETWEEN :start AND :end`;
+    const replacements = { id: req.params.id, start, end };
+    const [byType, daily] = await Promise.all([
+      db.sequelize.query(`SELECT c.call_type, COUNT(*) AS calls, SUM(c.duration) AS duration, SUM(c.cost) AS cost ${base} GROUP BY 1 ORDER BY 4 DESC`, { replacements, type: QueryTypes.SELECT }),
+      db.sequelize.query(`SELECT to_char(c.normalized_time AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS day, COUNT(*) AS calls, SUM(c.duration) AS duration, SUM(c.cost) AS cost ${base} GROUP BY 1 ORDER BY 1`, { replacements, type: QueryTypes.SELECT })
+    ]);
+    const num = (r) => ({ calls: parseInt(r.calls, 10), duration: parseInt(r.duration, 10), cost: parseFloat(r.cost) });
+    res.json({
+      by_type: byType.map(r => ({ call_type: r.call_type, ...num(r) })),
+      daily: daily.map(r => ({ day: r.day, ...num(r) }))
+    });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Sinkron dari CUCM (hanya baca): isi deskripsi PIN yang kosong dari nama FAC dan samakan level.
+exports.syncProfile = async (req, res) => {
+  try {
+    const pins = await db.masterdepartmentpin.findAll({ where: { department_id: req.params.id } });
+    res.json(await syncPins(pins, by(req)));
   } catch (error) {
     sendError(res, error);
   }

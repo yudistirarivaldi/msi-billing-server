@@ -9,12 +9,15 @@
     </div>
     <div class="flex justify-between items-center">
       <h1 class="text-2xl font-bold text-slate-800 dark:text-white"></h1>
-      <button 
+      <div class="flex items-center gap-4">
+      <button type="button" @click="syncCucm" :disabled="isSyncing" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap disabled:opacity-50" title="Read-only: adds new FAC codes from CUCM as users and copies the FAC name, uuid and level">{{ isSyncing ? 'Syncing...' : 'Sync from CUCM' }}</button>
+      <button
         @click="openModal()" 
         class="flex items-center gap-3 bg-[#D72821] hover:bg-[#b01e19] text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-[#D72821]/30 hover:scale-105 active:scale-95"
       >
         <span>Add User</span>
       </button>
+      </div>
     </div>
 
     <!-- Table -->
@@ -35,8 +38,9 @@
               <th class="p-4 pl-8 w-12">#</th>
               <th class="p-4">PIN</th>
               <th class="p-4">Name</th>
+              <th class="p-4">Level</th>
               <th class="p-4">Department</th>
-              <th class="p-4 min-w-[200px]">Quota Usage</th>
+              <th class="p-4">Usage this month</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
           </thead>
@@ -44,29 +48,16 @@
             <tr v-for="(user, index) in paginatedUsers" :key="user.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
               <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * itemsPerPage + index + 1 }}</td>
               <td class="p-4 text-sm font-black text-[#D72821] tabular-nums">{{ user.pin || '-' }}</td>
-              <td class="p-4 text-sm font-bold text-slate-700 dark:text-slate-300">{{ user.name || '-' }}</td>
-              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.department_name || '-' }}</td>
-              <td class="p-4">
-                <div class="flex flex-col gap-1.5 w-full">
-                  <div class="flex justify-between text-[10px] font-bold">
-                    <span :class="user.is_blocked ? 'text-[#D72821]' : 'text-slate-600 dark:text-slate-400'">
-                      Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}
-                    </span>
-                    <span class="text-slate-600 dark:text-slate-400">Rp {{ parseFloat(user.monthly_quota || 0).toLocaleString('id-ID') }}</span>
-                  </div>
-                  <div class="h-1.5 w-full bg-slate-100 dark:bg-white/5 rounded-full overflow-hidden flex relative">
-                    <div 
-                      class="h-full rounded-full transition-all duration-500"
-                      :class="user.is_blocked ? 'bg-[#D72821]' : (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1) > 0.8 ? 'bg-orange-500' : 'bg-emerald-500')"
-                      :style="{ width: Math.min(100, (parseFloat(user.current_usage || 0) / parseFloat(user.monthly_quota || 1)) * 100) + '%' }"
-                    ></div>
-                  </div>
-                  <div v-if="user.is_blocked" class="flex items-center gap-1 mt-0.5">
-                    <Lock class="w-3 h-3 text-[#D72821]" />
-                    <span class="text-[9px] font-black text-[#D72821] uppercase tracking-wider">Blocked</span>
-                  </div>
-                </div>
+              <td class="p-4 text-sm font-bold text-slate-700 dark:text-slate-300">
+                {{ user.name || '-' }}
+                <p v-if="user.fac_name || user.in_cucm === false" class="text-[11px] font-medium text-slate-500">
+                  <span v-if="user.fac_name">FAC: {{ user.fac_name }}</span>
+                  <span v-if="user.in_cucm === false" class="ml-1 text-[#D72821] font-bold">Not in CUCM</span>
+                </p>
               </td>
+              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">{{ user.authorization_level ?? '-' }}</td>
+              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.department_name || '-' }}</td>
+              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}</td>
               <td class="p-4 pr-8 text-right flex justify-end gap-2">
                 <button @click="openModal(user)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm" title="Edit">
                   <Pencil class="w-4 h-4" />
@@ -77,7 +68,7 @@
               </td>
             </tr>
             <tr v-if="paginatedUsers.length === 0">
-              <td colspan="6" class="p-8 text-center text-slate-500">No users found.</td>
+              <td colspan="7" class="p-8 text-center text-slate-500">No users found.</td>
             </tr>
           </tbody>
         </table>
@@ -139,10 +130,6 @@
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Name (optional)</label>
             <input v-model="form.name" type="text" class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
           </div>
-          <div>
-            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Monthly Quota (Rp)</label>
-            <input v-model.number="form.monthly_quota" type="number" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-          </div>
           <div class="pt-6 flex justify-end gap-3">
             <button type="button" @click="showModal = false" class="px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-all">Cancel</button>
             <button type="submit" class="bg-[#D72821] hover:bg-[#b01e18] text-white px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md shadow-[#D72821]/20">Save User</button>
@@ -165,14 +152,14 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle, Lock } from 'lucide-vue-next';
+import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 
 const apiBase = '/master/users';
 const users = ref([]);
 const showModal = ref(false);
-const form = ref({ id: null, pin: '', name: '', monthly_quota: 0 });
+const form = ref({ id: null, pin: '', name: '' });
 
 const notification = ref(null);
 const showNotification = (message, type = 'success') => {
@@ -189,7 +176,8 @@ const filteredUsers = computed(() => {
   const q = searchQuery.value.toLowerCase();
   return users.value.filter(u => 
     String(u.pin ?? '').toLowerCase().includes(q) || 
-    String(u.name ?? '').toLowerCase().includes(q)
+    String(u.name ?? '').toLowerCase().includes(q) ||
+    String(u.fac_name ?? '').toLowerCase().includes(q)
   );
 });
 
@@ -226,11 +214,26 @@ const fetchUsers = async () => {
   }
 };
 
+const isSyncing = ref(false);
+const syncCucm = async () => {
+  isSyncing.value = true;
+  try {
+    const r = (await axios.post(`${apiBase}/sync`)).data;
+    const missing = r.not_in_cucm ? `, ${r.not_in_cucm} not in CUCM` : '';
+    showNotification(`Synced ${r.total} FAC: ${r.created} new, ${r.updated} updated${missing}`);
+    fetchUsers();
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to sync from CUCM.', 'error');
+  } finally {
+    isSyncing.value = false;
+  }
+};
+
 const openModal = (user = null) => {
   if (user) {
-    form.value = { id: user.id, pin: user.pin || '', name: user.name || '', monthly_quota: user.monthly_quota };
+    form.value = { id: user.id, pin: user.pin || '', name: user.name || '' };
   } else {
-    form.value = { id: null, pin: '', name: '', monthly_quota: 0 };
+    form.value = { id: null, pin: '', name: '' };
   }
   showModal.value = true;
 };

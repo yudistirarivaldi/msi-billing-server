@@ -22,8 +22,30 @@
       </div>
     </div>
 
-    <!-- Users over quota (Block) and blocked users (Unblock); hidden when there are none -->
-    <QuotaPanel />
+    <!-- Budget departemen bulan berjalan, sumber yang sama dengan Dept Profiles -->
+    <div v-if="budgetDepts.length" class="glass p-8 rounded-[3rem]">
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Department budgets this month</h4>
+          <p class="mt-1 text-xs text-slate-500">{{ budgetDepts.filter(isLow).length }} at or below alert threshold · {{ budgetDepts.reduce((n, d) => n + d.limited_pins, 0) }} PIN limited</p>
+        </div>
+        <router-link to="/department-profiles" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">
+          Open Dept Profiles<span v-if="budgetDepts.length > 6"> (+{{ budgetDepts.length - 6 }} more)</span>
+        </router-link>
+      </div>
+      <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div v-for="d in budgetDepts.slice(0, 6)" :key="d.id">
+          <div class="flex justify-between gap-3 text-xs font-bold">
+            <span class="truncate text-slate-800 dark:text-slate-200">{{ d.name }}</span>
+            <span class="tabular-nums" :class="isLow(d) ? 'text-[#D72821]' : 'text-slate-500'">{{ usedPct(d) }}%</span>
+          </div>
+          <div class="mt-2 h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden" role="progressbar" :aria-valuenow="Math.min(100, usedPct(d))" aria-valuemin="0" aria-valuemax="100" :aria-label="`${d.name} budget used`">
+            <div class="h-full rounded-full" :class="isLow(d) ? 'bg-[#D72821]' : 'bg-emerald-500'" :style="{ width: Math.min(100, usedPct(d)) + '%' }"></div>
+          </div>
+          <p class="mt-1.5 text-[11px] text-slate-500 tabular-nums">Rp {{ d.usage.toLocaleString() }} of Rp {{ d.budget.toLocaleString() }} · left Rp {{ d.remaining.toLocaleString() }}<span v-if="d.limited_pins" class="font-bold text-[#D72821]"> · {{ d.limited_pins }} limited</span></p>
+        </div>
+      </div>
+    </div>
 
     <!-- Middle Section -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -255,8 +277,8 @@
             <div class="flex items-center gap-4">
               <div class="w-10 h-10 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18]">#{{ i+1 }}</div>
               <div>
-                <p class="text-xs font-black text-[#D72821]">{{ caller.user?.name || 'Unknown' }}</p>
-                <p class="text-[9px] text-slate-500 uppercase tracking-widest font-bold">{{ caller.user?.department || 'NO DEPT' }}</p>
+                <p class="text-xs font-black text-[#D72821]">{{ spenderName(caller) }}</p>
+                <p class="text-[9px] text-slate-500 uppercase tracking-widest font-bold">{{ caller.department || 'NO DEPT' }}</p>
               </div>
             </div>
             <div class="text-right">
@@ -277,19 +299,19 @@
           <div class="flex items-center gap-4">
             
             <div class="w-16 h-16 rounded-[1.5rem] bg-gradient-to-tr from-[#D72821] to-[#9e1b16] flex items-center justify-center text-2xl font-black text-white shadow-lg">
-              {{ (selectedSpender.user?.name || 'Unknown').substring(0, 1).toUpperCase() }}
+              {{ spenderName(selectedSpender).substring(0, 1).toUpperCase() }}
             </div>
             
             <div>
               <h3 class="text-2xl font-black text-[#D72821] leading-tight">
-                {{ selectedSpender.user?.name || 'Unknown User' }}
+                {{ spenderName(selectedSpender) }}
               </h3>
               <p class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">
-                {{ selectedSpender.user?.department || 'NO DEPARTMENT' }}
+                {{ selectedSpender.department || 'NO DEPARTMENT' }}
               </p>
               <div class="flex gap-2 mt-2">
                 <span class="px-2.5 py-0.5 bg-[#D72821]/10 text-[#D72821] rounded-md text-[9px] font-bold tracking-wider uppercase">
-                  PIN: {{ selectedSpender.user?.pin || 'N/A' }}
+                  PIN: {{ selectedSpender.pin || 'N/A' }}
                 </span>
               </div>
             </div>
@@ -464,7 +486,6 @@
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { Activity, Search, AlertTriangle, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X, PhoneCall } from 'lucide-vue-next';
 import axios from '../../utils/axios';
-import QuotaPanel from '../quota/QuotaPanel.vue';
 import { store } from '../../store/billingStore';
 import './Dashboard.css';
 
@@ -473,6 +494,18 @@ const abnormalCalls = ref([]);
 const longCalls = ref([]);
 const topCallers = ref([]);
 const stats = ref({ total_today: 0, success_rate: 0, abnormal_today: 0 });
+
+// Departemen yang punya budget bulan ini, paling banyak terpakai dulu
+const budgetDepts = ref([]);
+const usedPct = (d) => Math.round((d.usage / d.budget) * 100);
+const isLow = (d) => d.remaining <= d.alert_threshold;
+const fetchBudgets = async () => {
+  try {
+    const all = (await axios.get('/master/department-profiles')).data.data;
+    budgetDepts.value = all.filter(d => d.budget > 0).sort((a, b) => usedPct(b) - usedPct(a));
+  } catch { budgetDepts.value = []; } // panel disembunyikan bila gagal, dashboard lain tetap jalan
+};
+const spenderName = (s) => s.name || (s.pin ? `PIN ${s.pin}` : `Ext ${s.caller_extension || '-'}`);
 const utilization = ref([]);
 
 const searchQuery = ref('');
@@ -556,8 +589,8 @@ const openSpenderModal = async (spender) => {
   modalCurrentPage.value = 1;
   
   try {
-    // Memanggil API backend untuk mendapatkan rincian panggilan user berdasarkan user_id dan rentang waktu bulan/tahun dari store
-    const response = await axios.get(`/reports/user-calls/${spender.user_id}?month=${store.startMonth}&year=${store.startYear}`);
+    // key = 'pin:<pin>' atau 'ext:<ekstensi>' (panggilan tanpa PIN)
+    const response = await axios.get(`/reports/user-calls/${encodeURIComponent(spender.key)}?month=${store.startMonth}&year=${store.startYear}`);
     
     // Menyimpan data riwayat panggilan yang dikembalikan oleh server
     spenderCalls.value = response.data.data;
@@ -625,6 +658,7 @@ const paginatedCalls = computed(() => {
 });
 
 const fetchDashboardData = async () => {
+  fetchBudgets();
   try {
     // Memanggil berbagai endpoint API secara paralel menggunakan Promise.all untuk efisiensi performa maksimum
     const [s, r, u, a, tc, lc] = await Promise.all([

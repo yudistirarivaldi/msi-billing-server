@@ -25,8 +25,13 @@ module.exports = {
     for (const [name, pic_name, pic_email, budget, firstPin] of PROFILES) {
       if (!idByName[name]) throw new Error('Departemen ' + name + ' belum ada, jalankan seeder kode-pps dulu');
       await sequelize.query(
-        'UPDATE master_departments SET pic_name = :pic_name, pic_email = :pic_email, monthly_budget = :budget, alert_threshold = :threshold, alert_sent_period = NULL, updated_at = now() WHERE id = :id',
-        { replacements: { pic_name, pic_email, budget, threshold: budget * 0.2, id: idByName[name] } });
+        'UPDATE master_departments SET pic_name = :pic_name, pic_email = :pic_email, alert_threshold = :threshold, alert_sent_period = NULL, updated_at = now() WHERE id = :id',
+        { replacements: { pic_name, pic_email, threshold: budget * 0.2, id: idByName[name] } });
+      // Budget bulanan disimpan sebagai riwayat (migrasi 20261216230000); '2000-01' = berlaku sejak awal
+      await sequelize.query(
+        `INSERT INTO master_department_budgets (department_id, period, amount, created_by) VALUES (:id, '2000-01', :budget, 'seed')
+         ON CONFLICT (department_id, period) DO UPDATE SET amount = EXCLUDED.amount`,
+        { replacements: { budget, id: idByName[name] } });
       for (let i = 0; i < PINS_PER_DEPT; i++) {
         pins.push({ pin: String(firstPin + i), department_id: idByName[name], is_excluded: i === 0, is_limited: false, created_at: new Date(), updated_at: new Date() });
       }
@@ -38,6 +43,7 @@ module.exports = {
   down: async (queryInterface) => {
     const { sequelize } = queryInterface;
     await sequelize.query("DELETE FROM master_department_pins WHERE pin ~ '^1[1-8]0[1-6]$'");
-    await sequelize.query("UPDATE master_departments SET pic_name = NULL, pic_email = NULL, monthly_budget = 0, alert_threshold = 0");
+    await sequelize.query("UPDATE master_departments SET pic_name = NULL, pic_email = NULL, alert_threshold = 0");
+    await sequelize.query("DELETE FROM master_department_budgets WHERE created_by = 'seed'");
   }
 };

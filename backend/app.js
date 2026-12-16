@@ -19,13 +19,11 @@ app.use(express.json());
 app.use(cookieParser());
 
 const masterDataRoutes = require('./routes/masterDataRoutes');
-const quotaRoutes = require('./routes/quotaRoutes');
 
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', authMiddleware, reportRoutes);
 app.use('/api/master', authMiddleware, masterDataRoutes);
-app.use('/api/quota', authMiddleware, quotaRoutes);
 
 // Health Check
 app.get('/', (req, res) => res.json({ message: 'Billing System API is running' }));

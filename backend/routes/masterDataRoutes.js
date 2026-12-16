@@ -13,8 +13,8 @@ router.delete('/call-types/:id', MasterDataController.deleteCallType);
 // --- Master Users Routes ---
 router.get('/users', MasterDataController.getUsers);
 router.post('/users', MasterDataController.createUser);
+router.post('/users/sync', MasterDataController.syncUsers);
 router.put('/users/:id', MasterDataController.updateUser);
-router.put('/users/:id/quota', MasterDataController.updateUserQuota);
 router.delete('/users/:id', MasterDataController.deleteUser);
 
 // --- Master Departments Routes ---
@@ -29,7 +29,11 @@ router.post('/department-profiles', DepartmentProfileController.createProfile);
 router.put('/department-profiles/:id', DepartmentProfileController.updateProfile);
 router.get('/department-profiles/:id/pins', DepartmentProfileController.getPins);
 router.post('/department-profiles/:id/pins', DepartmentProfileController.addPins);
-router.post('/department-profiles/:id/limit', DepartmentProfileController.limitProfile);
+router.get('/department-profiles/:id/usage', DepartmentProfileController.getUsage);
+router.get('/department-profiles/:id/events', DepartmentProfileController.getEvents);
+router.get('/department-profiles/:id/topups', DepartmentProfileController.getTopups);
+router.post('/department-profiles/:id/topups', DepartmentProfileController.createTopup);
+router.post('/department-profiles/:id/sync', DepartmentProfileController.syncProfile);
 router.post('/department-profiles/:id/restore', DepartmentProfileController.restoreProfile);
 router.put('/department-pins/:id', DepartmentProfileController.updatePin);
 router.delete('/department-pins/:id', DepartmentProfileController.deletePin);

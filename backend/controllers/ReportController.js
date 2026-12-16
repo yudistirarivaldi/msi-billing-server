@@ -1,7 +1,7 @@
 const fs = require('fs-extra');
 const path = require('path');
 const log = require('../logger').child({ label: 'REPORT' });
-const { usageByDepartment } = require('../services/departmentUsage');
+const { usageByDepartment, monthSummary } = require('../services/departmentUsage');
 const db = require('../models');
 const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam, sequelize } = require('../models');
 const { Op, fn, col, json, QueryTypes } = require('sequelize');
@@ -39,8 +39,56 @@ const convertCiscoTimestamp = (epoch) => {
     return new Date(adjustedEpoch * 1000);
 };
 
+// Pemakaian per pemanggil: per PIN, atau per ekstensi untuk panggilan tanpa PIN. key = 'pin:<pin>' | 'ext:<ekstensi>'.
+// Departemen panggilan sama dengan usageByDepartment (PIN dulu, lalu team user). dept: uuid, null = tanpa departemen, undefined = semua.
+const usageByCaller = (start, end, { dept, limit } = {}) => sequelize.query(
+    `SELECT CASE WHEN c.pin IS NULL THEN 'ext:' || COALESCE(c.caller_extension, '') ELSE 'pin:' || c.pin END AS key,
+            c.pin, CASE WHEN c.pin IS NULL THEN c.caller_extension END AS caller_extension,
+            COALESCE(MAX(up.name), MAX(uc.name)) AS name,
+            MAX(dc.name) AS department,
+            COALESCE(bool_or(p.is_excluded), false) AS is_excluded,
+            COALESCE(bool_or(p.is_limited), false) AS is_limited,
+            MAX(p.limit_reason) AS limit_reason,
+            MAX(p.user_quota) AS user_quota,
+            COUNT(c.id) AS total_calls, COALESCE(SUM(c.duration), 0) AS total_duration, COALESCE(SUM(c.cost), 0) AS total_cost
+     FROM calls_processed c
+     LEFT JOIN master_department_pins p ON p.pin = c.pin
+     LEFT JOIN master_users_extensions up ON up.pin = c.pin
+     LEFT JOIN master_users_extensions uc ON uc.id = c.user_id
+     LEFT JOIN master_teams t ON t.id = uc.team_id
+     LEFT JOIN master_departments dc ON dc.id = COALESCE(c.department_id, t.department_id)
+     WHERE c.normalized_time BETWEEN :start AND :end
+     ${dept === undefined ? '' : dept === null ? 'AND COALESCE(c.department_id, t.department_id) IS NULL' : 'AND COALESCE(c.department_id, t.department_id) = :dept'}
+     GROUP BY 1, 2, 3
+     ORDER BY SUM(c.cost) DESC NULLS LAST
+     ${limit ? 'LIMIT :limit' : ''}`,
+    { replacements: { start, end, dept: dept ?? null, limit: limit || null }, type: QueryTypes.SELECT }
+);
+
+// Filter calls_processed untuk key dari usageByCaller
+const callerWhere = (key) => {
+    if (key.startsWith('pin:')) return { pin: key.slice(4) };
+    if (key.startsWith('ext:')) return { pin: null, caller_extension: key.slice(4) ? key.slice(4) : { [Op.or]: [null, ''] } };
+    return null;
+};
+
+// Ringkasan budget (monthSummary) per departemen, dijumlah untuk tiap bulan dalam rentang (maks 60 bulan)
+const budgetSummaries = async (sMonth, sYear, eMonth, eYear) => {
+    const total = new Map();
+    let m = parseInt(sMonth, 10), y = parseInt(sYear, 10), guard = 0;
+    while ((y < eYear || (y == eYear && m <= eMonth)) && guard++ < 60) {
+        for (const [id, s] of await monthSummary(m, y)) {
+            const t = total.get(id) || { base: 0, topup: 0, topup_used: 0, within_budget: 0, over_limit: 0, excluded: 0, no_budget: 0 };
+            for (const k of Object.keys(t)) t[k] += s[k];
+            total.set(id, t);
+        }
+        if (++m > 12) { m = 1; y++; }
+    }
+    return total;
+};
+
 class ReportController {
-    // Invoice per User
+    // Invoice per User: per PIN (atau ekstensi untuk panggilan tanpa PIN)
     getInvoicePerUser = async (req, res) => {
         try {
             const { startMonth, startYear, endMonth, endYear, month, year } = req.query;
@@ -52,26 +100,7 @@ class ReportController {
             const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
             const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
 
-            const report = await CallsProcessed.findAll({
-                attributes: [
-                    'user_id',
-                    'caller_extension',
-                    [fn('SUM', col('duration')), 'total_duration'],
-                    [fn('SUM', col('cost')), 'total_cost'],
-                    [fn('COUNT', col('callsprocessed.id')), 'total_calls']
-                ],
-                include: [{
-                    model: MasterUsersExtension,
-                    as: 'user',
-                    attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
-                }],
-                where: {
-                    normalized_time: { [Op.between]: [startDate, endDate] }
-                },
-                group: ['user_id', 'caller_extension', 'user.id', 'user->team.id', 'user->team->department.id'],
-                order: [[fn('SUM', col('cost')), 'DESC']]
-            });
-
+            const report = await usageByCaller(startDate, endDate);
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
             res.status(500).json({ success: false, message: error.message });
@@ -93,8 +122,12 @@ class ReportController {
             // Departemen dari PIN bila ada, kalau tidak dari team pemakai; department_id kosong = tidak terpetakan
             const rows = await usageByDepartment(startDate, endDate);
             const names = new Map((await MasterDepartment.findAll({ attributes: ['id', 'name'] })).map(d => [d.id, d.name]));
+            const budgets = await budgetSummaries(sMonth, sYear, eMonth, eYear);
             const report = rows
-                .map(r => ({ ...r, department: names.get(r.department_id) || null }))
+                .map(r => {
+                    const b = budgets.get(r.department_id);
+                    return { ...r, department: names.get(r.department_id) || null, budget: b && (b.base > 0 || b.topup > 0) ? b : null };
+                })
                 .sort((a, b) => parseFloat(b.total_cost) - parseFloat(a.total_cost));
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
@@ -103,52 +136,13 @@ class ReportController {
         }
     }
 
-    // Invoice per Cost Center
-    getInvoicePerCostCenter = async (req, res) => {
-        try {
-            const { startMonth, startYear, endMonth, endYear, month, year } = req.query;
-            const sMonth = startMonth || month || (new Date().getMonth() + 1);
-            const sYear = startYear || year || new Date().getFullYear();
-            const eMonth = endMonth || month || sMonth;
-            const eYear = endYear || year || sYear;
-
-            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
-            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
-
-            const report = await CallsProcessed.findAll({
-                attributes: [
-                    [col('user->team.id'), 'team_id'],
-                    [col('user->team.name'), 'cost_center'],
-                    [fn('SUM', col('duration')), 'total_duration'],
-                    [fn('SUM', col('cost')), 'total_cost'],
-                    [fn('COUNT', col('callsprocessed.id')), 'total_calls']
-                ],
-                include: [{
-                    model: MasterUsersExtension,
-                    as: 'user',
-                    attributes: [],
-                    include: [{ model: MasterTeam, as: 'team', attributes: [] }]
-                }],
-                where: {
-                    normalized_time: { [Op.between]: [startDate, endDate] }
-                },
-                group: [col('user->team.id'), col('user->team.name')],
-                order: [[fn('SUM', col('cost')), 'DESC']]
-            });
-
-            res.json({ success: true, period: { startDate, endDate }, data: report });
-        } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
-
-    // Detail satu invoice (untuk dicetak). type: user | dept | cost-center.
-    // id: uuid user/departemen/team, 'ext:<nomor>' untuk ekstensi yang belum terdaftar, 'unassigned' untuk dept/cost-center tanpa team.
+    // Detail satu invoice (untuk dicetak). type: user | dept.
+    // id user: key usageByCaller ('pin:<pin>' | 'ext:<ekstensi>'). id dept: uuid departemen, 'unassigned' untuk panggilan tanpa departemen.
     getInvoiceDetail = async (req, res) => {
         try {
             const { type, id, startMonth, startYear, endMonth, endYear } = req.query;
-            if (!['user', 'dept', 'cost-center'].includes(type) || !id) {
-                return res.status(400).json({ success: false, message: 'type and id are required' });
+            if (!['user', 'dept'].includes(type) || !id) {
+                return res.status(400).json({ success: false, message: 'type (user or dept) and id are required' });
             }
             const sMonth = startMonth || (new Date().getMonth() + 1);
             const sYear = startYear || new Date().getFullYear();
@@ -157,7 +151,7 @@ class ReportController {
             const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
             const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
 
-            // Satu join user -> team cukup untuk semua filter ($user.team_id$, $user.team.department_id$)
+            // Satu join user -> team cukup untuk filter departemen ($user.team_id$, $user.team.department_id$)
             const joinUser = {
                 model: MasterUsersExtension,
                 as: 'user',
@@ -168,32 +162,26 @@ class ReportController {
 
             let filter, entity;
             if (type === 'user') {
-                if (id.startsWith('ext:')) {
-                    const ext = id.slice(4);
-                    filter = { user_id: null, caller_extension: ext };
-                    entity = { name: `Ext ${ext} (unregistered)`, extension: ext };
+                filter = callerWhere(id);
+                if (!filter) return res.status(400).json({ success: false, message: 'id must be pin:<pin> or ext:<extension>' });
+                if (filter.pin) {
+                    const pin = filter.pin;
+                    const u = await MasterUsersExtension.findOne({ where: { pin }, include: [{ model: MasterTeam, as: 'team', attributes: ['name'] }] });
+                    // Departemen mengikuti departemen PIN di Dept Profiles
+                    const pinDept = await db.masterdepartmentpin.findOne({ where: { pin }, include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] });
+                    entity = { name: u?.name || `PIN ${pin}`, code: pin, pin, team: u?.team?.name || null, department: pinDept?.department?.name || null };
                 } else {
-                    const u = await MasterUsersExtension.findByPk(id, { include: [{ model: MasterTeam, as: 'team', include: [{ model: MasterDepartment, as: 'department' }] }] });
-                    if (!u) return res.status(404).json({ success: false, message: 'User not found' });
-                    filter = { user_id: id };
-                    // Departemen user mengikuti departemen PIN-nya di Dept Profiles
-                    const pinDept = u.pin ? await require('../models').masterdepartmentpin.findOne({ where: { pin: u.pin }, include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }) : null;
-                    entity = { name: u.name || `PIN ${u.pin}`, code: u.pin, pin: u.pin, team: u.team?.name || null, department: pinDept?.department?.name || u.team?.department?.name || null };
+                    const ext = id.slice(4);
+                    entity = { name: `Ext ${ext || '-'} (no PIN)`, extension: ext };
                 }
             } else if (id === 'unassigned') {
-                filter = { [Op.or]: [{ user_id: null }, { '$user.team_id$': null }] };
-                if (type === 'dept') filter = { department_id: null, ...filter };
-                entity = { name: type === 'dept' ? 'No Department' : 'No Cost Center' };
-            } else if (type === 'dept') {
+                filter = { department_id: null, [Op.or]: [{ user_id: null }, { '$user.team_id$': null }] };
+                entity = { name: 'No Department' };
+            } else {
                 const d = await MasterDepartment.findByPk(id);
                 if (!d) return res.status(404).json({ success: false, message: 'Department not found' });
                 filter = { [Op.or]: [{ department_id: id }, { department_id: null, '$user.team.department_id$': id }] };
                 entity = { name: d.name };
-            } else {
-                const t = await MasterTeam.findByPk(id, { include: [{ model: MasterDepartment, as: 'department' }] });
-                if (!t) return res.status(404).json({ success: false, message: 'Cost center not found' });
-                filter = { '$user.team_id$': id };
-                entity = { name: t.name, department: t.department?.name || null };
             }
 
             const where = { ...filter, normalized_time: { [Op.between]: [startDate, endDate] } };
@@ -216,11 +204,7 @@ class ReportController {
                     where, order: [['normalized_time', 'ASC']], raw: true
                 });
             } else {
-                members = await CallsProcessed.findAll({
-                    attributes: ['user_id', 'caller_extension', [col('user.name'), 'name'], ...sums],
-                    include: [joinUser],
-                    where, group: ['user_id', 'caller_extension', 'user.id'], order: [[fn('SUM', col('cost')), 'DESC']], raw: true
-                });
+                members = await usageByCaller(startDate, endDate, { dept: id === 'unassigned' ? null : id });
             }
 
             const totals = byType.reduce((t, r) => ({
@@ -229,14 +213,21 @@ class ReportController {
                 cost: t.cost + parseFloat(r.total_cost || 0)
             }), { calls: 0, duration: 0, cost: 0 });
 
-            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals } });
+            // Invoice departemen: pemakaian dipecah menurut budget tiap bulan (dalam budget, talangan terpakai, lewat batas, PIN Exclude, tanpa budget)
+            let budget = null;
+            if (type === 'dept' && id !== 'unassigned') {
+                const sum = (await budgetSummaries(sMonth, sYear, eMonth, eYear)).get(id);
+                if (sum && (sum.base > 0 || sum.topup > 0)) budget = sum;
+            }
+
+            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget } });
         } catch (error) {
             log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }
 
-    // Top 10 Callers (By Duration)
+    // Top spenders (per PIN, urut biaya)
     getTopCallers = async (req, res) => {
         try {
             const { startMonth, startYear, endMonth, endYear, month, year, limit = 10 } = req.query;
@@ -248,38 +239,8 @@ class ReportController {
             const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
             const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
 
-            const report = await CallsProcessed.findAll({
-                attributes: [
-                    'user_id',
-                    [fn('SUM', col('duration')), 'total_duration'],
-                    [fn('SUM', col('cost')), 'total_cost'],
-                    [fn('COUNT', col('callsprocessed.id')), 'total_calls']
-                ],
-                include: [{
-                    model: MasterUsersExtension,
-                    as: 'user',
-                    attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
-                }],
-                where: {
-                    normalized_time: { [Op.between]: [startDate, endDate] },
-                    user_id: { [Op.ne]: null }
-                },
-                group: ['user_id', 'user.id', 'user->team.id', 'user->team->department.id'],
-                order: [[fn('SUM', col('cost')), 'DESC']],
-                limit: parseInt(limit)
-            });
-
-            // Departemen pemilik PIN (Dept Profiles); tanpa itu dashboard menampilkan "NO DEPT"
-            const pins = await require('../models').masterdepartmentpin.findAll({
-                where: { pin: report.map(r => r.user?.pin).filter(Boolean) },
-                include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }]
-            });
-            const deptOf = new Map(pins.map(p => [p.pin, p.department.name]));
-            const data = report.map(r => {
-                const row = r.toJSON();
-                if (row.user) row.user.department = deptOf.get(row.user.pin) || row.user.team?.department?.name || null;
-                return row;
-            });
+            // Per PIN, jadi PIN yang belum punya user di Master Users tetap masuk
+            const data = await usageByCaller(startDate, endDate, { limit: Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100) });
 
             res.json({ success: true, period: { startDate, endDate }, data });
         } catch (error) {
@@ -313,9 +274,10 @@ class ReportController {
             }
 
             // Melakukan query untuk mengambil semua riwayat panggilan yang dilakukan oleh user tersebut dalam rentang tanggal
+            // userId: key usageByCaller ('pin:<pin>' | 'ext:<ekstensi>') atau uuid user
             const calls = await CallsProcessed.findAll({
                 where: {
-                    user_id: userId,
+                    ...(callerWhere(userId) || { user_id: userId }),
                     normalized_time: { [Op.between]: [startDate, endDate] }
                 },
                 // Diurutkan berdasarkan waktu panggil terbaru agar memudahkan visualisasi kronologis

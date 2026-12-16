@@ -38,7 +38,12 @@ module.exports = (sequelize, DataTypes) => {
     device_name: {
       type: DataTypes.STRING(255),
       allowNull: true
-    }
+    },
+    // Dari CUCM lewat Sync from CUCM; lihat migration 20261217100000
+    fac_uuid: { type: DataTypes.STRING(64), allowNull: true },
+    fac_name: { type: DataTypes.STRING(255), allowNull: true },
+    authorization_level: { type: DataTypes.INTEGER, allowNull: true },
+    in_cucm: { type: DataTypes.BOOLEAN, allowNull: true }
   }, {
     sequelize,
     modelName: 'masterusersextension',

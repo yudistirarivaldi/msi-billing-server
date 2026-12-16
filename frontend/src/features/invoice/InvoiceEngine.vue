@@ -38,7 +38,7 @@
     <div class="flex flex-wrap justify-between items-center gap-6 mb-8 px-2">
       <div class="glass p-1.5 rounded-2xl flex gap-1 shadow-sm border border-white/5">
         <button 
-          v-for="type in ['user', 'dept', 'cost-center']" 
+          v-for="type in ['user', 'dept']" 
           :key="type"
           @click="currentType = type"
           :class="[
@@ -86,6 +86,12 @@
               <th class="p-5">Identity / Name</th>
               <th class="p-5 text-center">Activities</th>
               <th class="p-5">Usage Duration</th>
+              <template v-if="currentType === 'dept'">
+                <th class="p-5 text-right">Budget</th>
+                <th class="p-5 text-right">Temp. balance used</th>
+                <th class="p-5 text-right">Over limit</th>
+              </template>
+              <th v-else class="p-5">Status now</th>
               <th class="p-5 text-right">Total Cost</th>
               <th class="p-5 text-center pr-8 w-28">Invoice</th>
             </tr>
@@ -102,18 +108,25 @@
                   </div>
                   <div class="min-w-0">
                     <div class="text-sm font-black text-[#D72821] truncate mb-0.5">{{ getName(item) }}</div>
+                    <div v-if="currentType === 'user'" class="text-[11px] text-slate-500 truncate">{{ item.pin ? `PIN ${mask(item.pin)}` : 'No PIN' }} · {{ item.department || 'No department' }}</div>
                   </div>
                 </div>
               </td>
               <td class="p-5 text-center">
-                <span class="px-2 py-0.5 rounded-lg text-[9px] font-bold bg-[#D72821]/10 text-[#D72821] uppercase border border-[#D72821]/10">
+                <span class="px-2 py-0.5 rounded-lg text-[9px] font-bold bg-[#D72821]/10 text-[#D72821] uppercase border border-[#D72821]/10 whitespace-nowrap">
                   {{ item.total_calls }} Calls
                 </span>
               </td>
-              <td class="p-5">
+              <td class="p-5 whitespace-nowrap">
                 <span class="card-value-sub text-xs font-bold text-slate-500 tabular-nums">{{ formatDuration(item.total_duration) }}</span>
               </td>
-              <td class="p-5 text-right font-black text-[#D72821] tabular-nums text-base">
+              <template v-if="currentType === 'dept'">
+                <td class="p-5 text-right text-xs tabular-nums whitespace-nowrap">{{ item.budget ? rp(item.budget.base) : '-' }}</td>
+                <td class="p-5 text-right text-xs tabular-nums whitespace-nowrap">{{ item.budget ? rp(item.budget.topup_used) : '-' }}</td>
+                <td class="p-5 text-right text-xs tabular-nums whitespace-nowrap" :class="item.budget?.over_limit ? 'font-bold text-[#D72821]' : ''">{{ item.budget ? rp(item.budget.over_limit) : '-' }}</td>
+              </template>
+              <td v-else class="p-5 text-xs whitespace-nowrap" :class="item.is_limited ? 'font-bold text-[#D72821]' : 'text-slate-600 dark:text-slate-400'">{{ userStatus(item) }}</td>
+              <td class="p-5 text-right font-black text-[#D72821] tabular-nums text-base whitespace-nowrap">
                 Rp {{ parseFloat(item.total_cost).toLocaleString() }}
               </td>
               <td class="p-5 text-center pr-8">
@@ -127,7 +140,7 @@
               </td>
             </tr>
             <tr v-if="paginatedInvoice.length === 0">
-              <td colspan="6" class="p-12 text-center text-slate-500 text-xs italic">No invoice records found</td>
+              <td :colspan="currentType === 'dept' ? 9 : 7" class="p-12 text-center text-slate-500 text-xs italic">No invoice records found</td>
             </tr>
           </tbody>
         </table>
@@ -189,12 +202,12 @@ const searchQuery = ref('');
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
-const typeLabel = (t) => ({ 'user': 'Per User', 'dept': 'Per Department', 'cost-center': 'Per Cost Center' }[t]);
-const currentTitle = computed(() => ({ 'user': 'Monthly Invoice per User', 'dept': 'Departmental Cost Allocation', 'cost-center': 'Cost Center Breakdown' }[currentType.value]));
+const typeLabel = (t) => ({ 'user': 'Per User', 'dept': 'Per Department' }[t]);
+const currentTitle = computed(() => ({ 'user': 'Monthly Invoice per User', 'dept': 'Departmental Cost Allocation' }[currentType.value]));
 
 const fetchInvoice = async () => {
   try {
-    const endpoint = { 'user': '/invoice-user', 'dept': '/invoice-dept', 'cost-center': '/invoice-cost-center' }[currentType.value];
+    const endpoint = { 'user': '/invoice-user', 'dept': '/invoice-dept' }[currentType.value];
     const res = await axios.get(`/reports${endpoint}?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`);
     invoiceData.value = res.data.data;
   } catch (err) {
@@ -202,17 +215,23 @@ const fetchInvoice = async () => {
   } 
 };
 
+// Baris Per User = satu PIN (atau satu ekstensi untuk panggilan tanpa PIN)
+const mask = (pin) => (pin.length <= 2 ? '••' : '•'.repeat(pin.length - 2) + pin.slice(-2));
+const rp = (n) => `Rp ${Number(n).toLocaleString()}`;
 const getName = (item) => {
-  if (currentType.value === 'user') return item.user?.name || `Ext ${item.caller_extension}`;
-  if (currentType.value === 'cost-center') return item.cost_center || 'Unassigned';
+  if (currentType.value === 'user') return item.name || (item.pin ? `PIN ${mask(item.pin)}` : `Ext ${item.caller_extension || '-'}`);
   return item.department || 'Unassigned';
+};
+// Status PIN saat ini (bukan per periode)
+const userStatus = (item) => {
+  if (!item.pin) return '-';
+  if (item.is_excluded) return 'Exclude';
+  if (item.is_limited) return item.limit_reason === 'user' ? 'Limited · user quota' : 'Limited · budget';
+  return item.user_quota ? `Quota ${rp(item.user_quota)}/mo` : 'Active';
 };
 
 // id yang dipakai endpoint /reports/invoice-detail
-const getId = (item) => {
-  if (currentType.value === 'user') return item.user_id || `ext:${item.caller_extension}`;
-  return (currentType.value === 'dept' ? item.department_id : item.team_id) || 'unassigned';
-};
+const getId = (item) => (currentType.value === 'user' ? item.key : item.department_id || 'unassigned');
 
 const showDocument = ref(false);
 const documentType = ref('user');
@@ -227,7 +246,7 @@ const openDocument = (item) => {
 const filteredInvoice = computed(() => {
   if (!searchQuery.value) return invoiceData.value;
   const q = searchQuery.value.toLowerCase();
-  return invoiceData.value.filter(item => getName(item).toLowerCase().includes(q));
+  return invoiceData.value.filter(item => getName(item).toLowerCase().includes(q) || (currentType.value === 'user' && (item.department || '').toLowerCase().includes(q)));
 });
 
 // Pagination Logic
@@ -255,17 +274,22 @@ const paginatedInvoice = computed(() => {
 const formatDuration = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
 
 const exportToCSV = () => {
-  const headers = ['#', 'Name', 'Total Calls', 'Total Duration', 'Total Cost (Rp)'];
-  const periodRow = ["", `"Period: ${store.startMonth}/${store.startYear} to ${store.endMonth}/${store.endYear}"`, "", "", ""].join(",");
+  const isDept = currentType.value === 'dept';
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const headers = ['#', 'Name', ...(isDept ? ['Budget (Rp)', 'Temp. balance used (Rp)', 'Over limit (Rp)'] : ['PIN', 'Department', 'Status now']), 'Total Calls', 'Total Duration', 'Total Cost (Rp)'];
+  const periodRow = ["", q(`Period: ${store.startMonth}/${store.startYear} to ${store.endMonth}/${store.endYear}`)].join(",");
   
   const csvRows = [
     periodRow,
     headers.join(","),
     ...filteredInvoice.value.map((item, i) => [
       i + 1,
-      `"${getName(item).replace(/"/g, '""')}"`, 
+      q(getName(item)),
+      ...(isDept
+        ? [item.budget ? Math.round(item.budget.base) : '', item.budget ? Math.round(item.budget.topup_used) : '', item.budget ? Math.round(item.budget.over_limit) : '']
+        : [q(item.pin ? mask(item.pin) : ''), q(item.department || ''), q(userStatus(item))]),
       item.total_calls,
-      `"${formatDuration(item.total_duration)}"`,
+      q(formatDuration(item.total_duration)),
       Math.round(parseFloat(item.total_cost))
     ].join(","))
   ];

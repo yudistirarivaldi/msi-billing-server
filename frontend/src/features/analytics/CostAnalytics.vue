@@ -99,11 +99,11 @@
           >
             <div class="flex items-center gap-4 min-w-0">
               <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-inner">
-                {{ (user.user?.name || 'U').substring(0, 1).toUpperCase() }}
+                {{ spenderName(user).substring(0, 1).toUpperCase() }}
               </div>
               <div class="min-w-0">
-                <p class="text-xs font-black text-[#D72821] truncate">{{ user.user?.name || 'Unknown User' }}</p>
-                <p class="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{{ user.user?.department || 'STAFF' }} • {{ user.total_calls }} calls</p>
+                <p class="text-xs font-black text-[#D72821] truncate">{{ spenderName(user) }}</p>
+                <p class="text-[9px] text-slate-500 font-black uppercase tracking-tighter">{{ user.department || 'No department' }} • {{ user.total_calls }} calls</p>
               </div>
             </div>
             <div class="text-right shrink-0">
@@ -119,6 +119,48 @@
       </div>
     </div>
 
+    <!-- Biaya per departemen: sama dengan Invoice Per Department, dipecah menurut budget -->
+    <div class="glass rounded-[3rem] p-8 border border-white/5 shadow-2xl">
+      <div class="mb-6">
+        <h3 class="text-xl font-black text-slate-900 dark:text-white tracking-tight">Cost by Department</h3>
+        <p class="mt-1 text-xs text-slate-500">All calls in the period. Temp. balance used and over the limit come from each month's budget; Exclude PINs do not use the budget.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[46rem] text-left text-sm">
+          <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest">
+            <tr>
+              <th class="p-4">Department</th>
+              <th class="p-4 text-right">Cost</th>
+              <th class="p-4 text-right">Budget</th>
+              <th class="p-4 text-right">Temp. balance used</th>
+              <th class="p-4 text-right">Over limit</th>
+              <th class="p-4 text-right">Exclude PINs</th>
+              <th class="p-4 w-40">Share</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200 dark:divide-white/5">
+            <tr v-for="d in deptCosts" :key="d.department_id || 'none'">
+              <td class="p-4 text-xs font-bold text-slate-800 dark:text-slate-200">{{ d.department || 'No department' }}</td>
+              <td class="p-4 text-xs text-right tabular-nums font-black text-[#D72821]">Rp {{ parseFloat(d.total_cost).toLocaleString() }}</td>
+              <td class="p-4 text-xs text-right tabular-nums">{{ d.budget ? `Rp ${d.budget.base.toLocaleString()}` : '-' }}</td>
+              <td class="p-4 text-xs text-right tabular-nums">{{ d.budget ? `Rp ${d.budget.topup_used.toLocaleString()}` : '-' }}</td>
+              <td class="p-4 text-xs text-right tabular-nums" :class="d.budget?.over_limit ? 'font-bold text-[#D72821]' : ''">{{ d.budget ? `Rp ${d.budget.over_limit.toLocaleString()}` : '-' }}</td>
+              <td class="p-4 text-xs text-right tabular-nums">{{ d.budget ? `Rp ${d.budget.excluded.toLocaleString()}` : '-' }}</td>
+              <td class="p-4">
+                <div class="flex items-center gap-2">
+                  <div class="h-2 flex-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-[#D72821]" :style="{ width: deptShare(d) + '%' }"></div></div>
+                  <span class="w-9 text-right text-[10px] font-bold tabular-nums text-slate-500">{{ deptShare(d) }}%</span>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="deptCosts.length === 0">
+              <td colspan="7" class="p-10 text-center text-xs italic text-slate-500">No department cost in this period</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Modal: Detail Calls for Top Spender (Desain Premium & Glassmorphic Backdrop) -->
     <div v-if="isModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in">
       <!-- Container Modal Box Utama (Menggunakan class .glass untuk menjamin integrasi tema Light/Dark yang presisi) -->
@@ -129,19 +171,19 @@
           <div class="flex items-center gap-4">
             <!-- Avatar Inisial User dengan Gradasi Merah Premium -->
             <div class="w-16 h-16 rounded-[1.5rem] bg-gradient-to-tr from-[#D72821] to-[#9e1b16] flex items-center justify-center text-2xl font-black text-white shadow-lg">
-              {{ (selectedSpender.user?.name || 'Unknown').substring(0, 1).toUpperCase() }}
+              {{ spenderName(selectedSpender).substring(0, 1).toUpperCase() }}
             </div>
             <!-- Informasi Kontak & Departemen -->
             <div>
               <h3 class="text-2xl font-black text-[#D72821] leading-tight">
-                {{ selectedSpender.user?.name || 'Unknown User' }}
+                {{ spenderName(selectedSpender) }}
               </h3>
               <p class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">
-                {{ selectedSpender.user?.department || 'NO DEPARTMENT' }}
+                {{ selectedSpender.department || 'NO DEPARTMENT' }}
               </p>
               <div class="flex gap-2 mt-2">
                 <span class="px-2.5 py-0.5 bg-[#D72821]/10 text-[#D72821] rounded-md text-[9px] font-bold tracking-wider uppercase">
-                  PIN: {{ selectedSpender.user?.pin || 'N/A' }}
+                  PIN: {{ selectedSpender.pin || 'N/A' }}
                 </span>
               </div>
             </div>
@@ -324,6 +366,9 @@ import BaseSelect from '../../components/BaseSelect.vue';
 
 const summary = ref([]);
 const topCallers = ref([]);
+const deptCosts = ref([]);
+const deptShare = (d) => Math.round((parseFloat(d.total_cost) / (totalMonthlyCost.value || 1)) * 100);
+const spenderName = (s) => s.name || (s.pin ? `PIN ${s.pin}` : `Ext ${s.caller_extension || '-'}`);
 
 // Spender modal reactive states
 const isModalOpen = ref(false);
@@ -385,8 +430,8 @@ const openSpenderModal = async (spender) => {
   modalSearchQuery.value = '';
   modalCurrentPage.value = 1;
   try {
-    // Memanggil API backend dengan filter range tanggal terpilih
-    const response = await axios.get(`/reports/user-calls/${spender.user_id}?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`);
+    // key = 'pin:<pin>' atau 'ext:<ekstensi>' (panggilan tanpa PIN)
+    const response = await axios.get(`/reports/user-calls/${encodeURIComponent(spender.key)}?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`);
     spenderCalls.value = response.data.data;
   } catch (err) {
     console.error('Failed to fetch spender call details', err);
@@ -423,10 +468,12 @@ const formatDateShort = (isoString) => {
 
 const fetchAnalytics = async () => {
   try {
-    const [s, t] = await Promise.all([
+    const [s, t, d] = await Promise.all([
       axios.get(`/reports/summary?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`),
-      axios.get(`/reports/top-callers?limit=5&startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`)
+      axios.get(`/reports/top-callers?limit=5&startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`),
+      axios.get(`/reports/invoice-dept?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`)
     ]);
+    deptCosts.value = d.data.data;
     summary.value = s.data.data;
     topCallers.value = t.data.data;
   } catch (err) {

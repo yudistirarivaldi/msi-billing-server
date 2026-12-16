@@ -1,5 +1,5 @@
 const db = require('../models');
-const { limitedPins } = require('../services/facLimit');
+const { syncUsers } = require('../services/facSync');
 
 // === MASTER CALL TYPES ===
 const sameNameType = (name) => db.mastercalltype.findOne({
@@ -180,20 +180,7 @@ exports.getUsers = async (req, res) => {
       },
       order: [['pin', 'ASC'], ['name', 'ASC']]
     });
-    const limited = await limitedPins();
-    res.json(users.map(u => ({ ...u.toJSON(), is_blocked: limited.has(u.pin) })));
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-exports.updateUserQuota = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { monthly_quota } = req.body;
-    await db.masterusersextension.update({ monthly_quota }, { where: { id } });
-    const updated = await db.masterusersextension.findByPk(id);
-    res.json(updated);
+    res.json(users);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -205,11 +192,6 @@ const parseUser = (body) => {
   const data = { pin: text(body.pin), name: text(body.name) };
   if (!data.pin) return { error: 'PIN is required' };
   if (!/^\d{1,32}$/.test(data.pin)) return { error: 'PIN must be digits only (max 32)' };
-  if (body.monthly_quota !== undefined) {
-    const quota = Number(body.monthly_quota);
-    if (!Number.isFinite(quota) || quota < 0) return { error: 'Monthly quota must be 0 or more' };
-    data.monthly_quota = quota;
-  }
   return { data };
 };
 
@@ -246,6 +228,15 @@ exports.updateUser = async (req, res) => {
     res.json(user);
   } catch (error) {
     userError(res, error);
+  }
+};
+
+// Sinkron FAC dari CUCM ke Users (hanya baca CUCM), lewat tombol Sync from CUCM.
+exports.syncUsers = async (req, res) => {
+  try {
+    res.json(await syncUsers(req.user?.username || null));
+  } catch (error) {
+    res.status(error.status || 500).json({ message: error.message });
   }
 };
 

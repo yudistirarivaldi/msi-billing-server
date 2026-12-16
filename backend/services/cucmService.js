@@ -5,7 +5,9 @@ const https = require('https');
 class CucmService {
   constructor() {
     // Tanpa nilai bawaan: kalau CUCM_URL kosong, tidak ada request dan kredensial tidak dikirim ke mana pun.
-    this.cucmUrl = process.env.CUCM_URL;
+    // CUCM_URL boleh berupa host/IP saja: alamat AXL standar (https, port 8443, /axl/) dilengkapi di sini.
+    const raw = (process.env.CUCM_URL || '').trim();
+    this.cucmUrl = raw && (/^https?:\/\//.test(raw) ? raw : `https://${raw}:8443/axl/`);
     this.cucmUser = process.env.CUCM_USER;
     this.cucmPassword = process.env.CUCM_PASSWORD;
 
@@ -31,7 +33,7 @@ const xmlTag = (xml, tag) => {
 
 CucmService.prototype.axlRequest = async function (action, innerXml) {
   const xmlBody = `
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns="http://www.cisco.com/AXL/API/14.0">
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns="http://www.cisco.com/AXL/API/15.0">
    <soapenv:Header/>
    <soapenv:Body>
       <ns:${action}>${innerXml}</ns:${action}>
@@ -41,7 +43,7 @@ CucmService.prototype.axlRequest = async function (action, innerXml) {
   const response = await axios.post(this.cucmUrl, xmlBody, {
     headers: {
       'Content-Type': 'text/xml; charset=utf-8',
-      'SOAPAction': `CUCM:DB ver=14.0 ${action}`,
+      'SOAPAction': `CUCM:DB ver=15.0 ${action}`,
       'Authorization': 'Basic ' + Buffer.from(`${this.cucmUser}:${this.cucmPassword}`).toString('base64')
     },
     httpsAgent: this.httpsAgent,
@@ -50,26 +52,30 @@ CucmService.prototype.axlRequest = async function (action, innerXml) {
   return String(response.data);
 };
 
-// Semua FAC di CUCM: [{ name, code, level }]. Melempar error bila request gagal.
+// Semua FAC di CUCM: [{ uuid, name, code, level }]. Melempar error bila request gagal.
 CucmService.prototype.listFacs = async function () {
   const xml = await this.axlRequest('listFacInfo',
     '<searchCriteria><name>%</name></searchCriteria><returnedTags><name/><code/><authorizationLevel/></returnedTags>');
   return (xml.match(/<facInfo[\s>][\s\S]*?<\/facInfo>/g) || []).map((block) => {
     const level = parseInt(xmlTag(block, 'authorizationLevel'), 10);
-    return { name: xmlTag(block, 'name'), code: xmlTag(block, 'code'), level: Number.isInteger(level) ? level : null };
+    const uuid = block.match(/^<facInfo[^>]*\suuid="([^"]+)"/);
+    return { uuid: uuid ? uuid[1] : null, name: xmlTag(block, 'name'), code: xmlTag(block, 'code'), level: Number.isInteger(level) ? level : null };
   });
 };
 
-// Mengubah level satu FAC (dikenali dari namanya). true hanya bila CUCM menjawab updateFacInfoResponse.
-CucmService.prototype.setFacLevel = async function (name, level) {
+// Mengubah level satu FAC (dikenali dari uuid hasil listFacs; CUCM menolak `code` sebagai pengenal, dan name bisa diedit sebagai deskripsi).
+// true hanya bila CUCM menjawab updateFacInfoResponse.
+CucmService.prototype.setFacLevel = async function (fac, level) {
+  const label = `${fac.code} (${fac.name})`;
   try {
-    log.info(`Sending updateFacInfo for FAC "${name}" level ${level}`);
-    const xml = await this.axlRequest('updateFacInfo', `<name>${xmlEscape(name)}</name><authorizationLevel>${level}</authorizationLevel>`);
+    if (!fac.uuid) throw new Error('FAC has no uuid');
+    log.info(`Sending updateFacInfo for FAC ${label} level ${level}`);
+    const xml = await this.axlRequest('updateFacInfo', `<uuid>${xmlEscape(fac.uuid)}</uuid><authorizationLevel>${level}</authorizationLevel>`);
     if (xml.includes('updateFacInfoResponse')) return true;
-    log.warn(`Unexpected response format for FAC "${name}": ${xml}`);
+    log.warn(`Unexpected response format for FAC ${label}: ${xml}`);
     return false;
   } catch (error) {
-    log.error(`Failed to update FAC "${name}": ${error.message}`);
+    log.error(`Failed to update FAC ${label}: ${error.message}`);
     if (error.response) log.error(`Response status: ${error.response.status} ${error.response.data}`);
     return false;
   }

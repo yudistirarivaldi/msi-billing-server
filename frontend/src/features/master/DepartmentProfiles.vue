@@ -97,21 +97,17 @@
           <div>
             <div class="flex justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
               <span>{{ rp(d.usage) }}</span>
-              <span class="text-slate-500">{{ d.monthly_budget > 0 ? `of ${rp(d.monthly_budget)}` : 'No budget set' }}</span>
+              <span class="text-slate-500">{{ d.budget > 0 ? `of ${rp(d.budget)}` : 'No budget set' }}</span>
             </div>
-            <div v-if="d.monthly_budget > 0" class="mt-2 h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden" role="progressbar" :aria-valuenow="percent(d)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${d.name} budget used`">
+            <div v-if="d.budget > 0" class="mt-2 h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden" role="progressbar" :aria-valuenow="percent(d)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${d.name} budget used`">
               <div class="h-full rounded-full" :class="isLow(d) ? 'bg-[#D72821]' : 'bg-emerald-500'" :style="{ width: percent(d) + '%' }"></div>
             </div>
-            <p v-if="d.monthly_budget > 0" class="mt-1.5 text-[11px]" :class="isLow(d) ? 'text-[#D72821] font-bold' : 'text-slate-500'">Remaining {{ rp(d.remaining) }}</p>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <span v-for="a in overrides(d)" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span>
-            <span v-if="overrides(d).length === 0" class="text-[11px] text-slate-500">Default rates</span>
+            <p v-if="d.budget > 0" class="mt-1.5 text-[11px]" :class="isLow(d) ? 'text-[#D72821] font-bold' : 'text-slate-500'">Remaining {{ rp(d.remaining) }}<span v-if="d.topup_count" class="font-normal text-slate-500"> · incl. {{ d.topup_count }} temp. balance ({{ rp(d.topup_total) }})</span></p>
           </div>
           <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
             <p class="text-[11px] text-slate-500">{{ d.pin_count }} PIN · {{ d.total_calls }} calls this period<span v-if="d.limited_pins" class="font-bold text-[#D72821]"> · {{ d.limited_pins }} limited</span></p>
             <div class="flex gap-2">
-              <button v-if="d.limitable_pins" @click="askAction(d, 'limit')" :class="actionBtn">Limit PINs</button>
+              <button @click="openTopup(d)" :class="actionBtn">Temp. balance</button>
               <button v-if="d.limited_pins" @click="askAction(d, 'restore')" :class="actionBtn">Restore PINs</button>
             </div>
           </div>
@@ -129,7 +125,6 @@
               <th class="p-4 text-right">Budget</th>
               <th class="p-4 text-right">Used</th>
               <th class="p-4 text-right">Remaining</th>
-              <th class="p-4">Rates</th>
               <th class="p-4 text-right">PIN</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
@@ -139,13 +134,12 @@
               <td class="p-4 pl-8 text-slate-500 text-[10px] tabular-nums">{{ (currentPage - 1) * perPage + i + 1 }}</td>
               <td class="p-4 text-xs font-semibold text-slate-800 dark:text-slate-300">{{ d.name }}</td>
               <td class="p-4 text-xs text-slate-600 dark:text-slate-400">{{ d.pic_name || '-' }}</td>
-              <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.monthly_budget > 0 ? rp(d.monthly_budget) : '-' }}</td>
+              <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.budget > 0 ? rp(d.budget) : '-' }}<span v-if="d.topup_count" class="block text-[10px] text-slate-500">incl. {{ d.topup_count }} temp. balance</span></td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ rp(d.usage) }}</td>
-              <td class="p-4 text-xs text-right whitespace-nowrap font-bold" :class="isLow(d) ? 'text-[#D72821]' : ''">{{ d.monthly_budget > 0 ? rp(d.remaining) : '-' }}</td>
-              <td class="p-4"><div class="flex flex-wrap gap-1.5"><span v-for="a in overrides(d)" :key="a.call_type_id" :class="badgeClass">{{ a.call_type }} · {{ rateText(a) }}</span><span v-if="overrides(d).length === 0" class="text-[11px] text-slate-500">Default rates</span></div></td>
+              <td class="p-4 text-xs text-right whitespace-nowrap font-bold" :class="isLow(d) ? 'text-[#D72821]' : ''">{{ d.budget > 0 ? rp(d.remaining) : '-' }}</td>
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.pin_count }}<span v-if="d.limited_pins" class="block font-bold text-[#D72821]">{{ d.limited_pins }} limited</span></td>
               <td class="p-4 pr-8 text-right whitespace-nowrap">
-                <button v-if="d.limitable_pins" @click="askAction(d, 'limit')" :class="[actionBtn, 'mr-2']">Limit PINs</button>
+                <button @click="openTopup(d)" :class="[actionBtn, 'mr-2']">Temp. balance</button>
                 <button v-if="d.limited_pins" @click="askAction(d, 'restore')" :class="[actionBtn, 'mr-2']">Restore PINs</button>
                 <button @click="openModal(d)" class="p-2 mr-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all" title="Edit" :aria-label="`Edit ${d.name}`"><Pencil class="w-4 h-4" /></button>
                 <button @click="askDelete(d.id)" class="p-2 rounded-xl bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all" title="Delete" :aria-label="`Delete ${d.name}`"><Trash2 class="w-4 h-4" /></button>
@@ -219,52 +213,38 @@
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-budget">Monthly budget (Rp)</label>
                 <input id="f-budget" v-model.number="form.monthly_budget" type="number" min="0" step="any" required :class="inputClass">
-                <p class="mt-1 text-[11px] text-slate-500">Resets every month. 0 = no budget.</p>
+                <p v-for="u in (form.id ? detail?.upcoming_budgets || [] : [])" :key="u.period" class="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">Scheduled: {{ rp(u.amount) }} from {{ periodLabel(u.period) }}</p>
               </div>
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-threshold">Alert threshold (Rp)</label>
                 <input id="f-threshold" v-model.number="form.alert_threshold" type="number" min="0" step="any" required :class="inputClass">
-                <p class="mt-1 text-[11px] text-slate-500">Email the PIC when the remaining budget drops to this or less. Once per month.</p>
               </div>
             </div>
           </section>
 
-          <section class="space-y-3 pt-5 border-t border-white/10 lg:col-span-2">
-            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Rate per second</h3>
-            <p class="text-[11px] text-slate-500">Call types and default rates come from Call Types (master data). Fill a rate only to override it for this department; empty = default.</p>
-            <p v-if="accessRows.length === 0" class="text-xs text-slate-500">No call types yet. Add them in Call Types first.</p>
-            <div v-else class="rounded-xl border border-white/10 divide-y divide-white/5">
-              <div v-for="row in accessRows" :key="row.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                <span class="w-36 shrink-0 text-sm font-bold text-slate-300 truncate">{{ row.name }}</span>
-                <span :class="['px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border whitespace-nowrap', scopeClass[row.scope]]">{{ row.scope }}</span>
-                <span class="flex-1 min-w-24 text-[11px] text-slate-500">Default: {{ defaultRate(row) }}</span>
-                <label class="sr-only" :for="`rate-${row.id}`">{{ row.name }} department rate per second</label>
-                <input :id="`rate-${row.id}`" v-model="form.access[row.id].rate" type="number" min="0" step="any" placeholder="Default"
-                       class="modal-input w-32 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
-                <span class="w-10 text-[11px] text-slate-500">Rp/s</span>
-              </div>
+          <section v-if="form.id" class="space-y-3 lg:col-span-2">
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Temporary balance · {{ monthNames[pickMonth] }} {{ pickYear }}<span class="text-slate-500"> ({{ topups.length }} · {{ rp(topups.reduce((s, t) => s + t.amount, 0)) }}<template v-if="detail && topups.length"> · used {{ rp(detail.topup_used) }} · unused {{ rp(detail.topup_total - detail.topup_used) }} is lost at reset</template>)</span></h3>
+              <button type="button" @click="openTopup(detail)" :class="actionBtn">Temp. balance</button>
             </div>
+            <p v-if="topups.length === 0" class="text-xs text-slate-500">No temporary balance this period.</p>
+            <ul v-else class="divide-y divide-slate-200 dark:divide-white/10 rounded-xl border border-slate-200 dark:border-white/10 text-xs">
+              <li v-for="t in topups" :key="t.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5">
+                <span class="font-bold tabular-nums text-slate-800 dark:text-slate-200">{{ rp(t.amount) }}</span>
+                <span class="min-w-0 flex-1 truncate text-slate-500">{{ t.note || '-' }}</span>
+                <span class="whitespace-nowrap text-slate-500">{{ t.created_by || '-' }} · {{ new Date(t.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</span>
+              </li>
+            </ul>
           </section>
+          <section v-else class="space-y-1 lg:col-span-2">
+            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Temporary balance</h3>
+            <p class="text-xs text-slate-500">Advance for the current month when the budget runs out. Save the profile first, then add it with the Temp. balance button here.</p>
+          </section>
+
 
           </div>
 
           <div v-show="tab === 'pins'" class="space-y-6 min-w-0">
-          <div v-if="form.id" class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-            <div v-for="stat in detailStats" :key="stat.label" class="glass rounded-2xl p-5 border border-slate-200 dark:border-white/10">
-              <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">{{ stat.label }}</p>
-              <p class="mt-1.5 text-lg font-black" :class="stat.warn ? 'text-[#D72821]' : 'text-slate-300'">{{ stat.value }}</p>
-              <p v-if="stat.note" class="mt-0.5 text-[11px] text-slate-500">{{ stat.note }}</p>
-            </div>
-          </div>
-
-          <div v-if="form.id">
-            <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">Usage by call type</p>
-            <div v-if="typeTotals.length" class="flex flex-wrap gap-2">
-              <span v-for="t in typeTotals" :key="t.call_type" :class="badgeClass">{{ t.call_type }} · {{ t.calls }} calls · {{ minutes(t.duration) }} · {{ rp(t.cost) }}</span>
-            </div>
-            <p v-else class="text-xs text-slate-500">No calls this period.</p>
-          </div>
-
           <section>
             <h3 class="mb-3 text-[11px] font-black uppercase tracking-widest text-[#D72821]"><label for="f-pins">Add PINs</label></h3>
             <PinPicker id="f-pins" v-model="pinsList" :users="allUsers" :exclude="pins.map(p => p.pin)" placeholder="Search a PIN or name, or type PINs / a range like 1010-1050" />
@@ -276,17 +256,19 @@
               <div class="min-w-0">
                 <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">PINs of this department ({{ pins.length }})</h3>
                 <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel · Owner = name in Users</p>
+                <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Exclude: unlimited (no user quota, no limit), usage is recorded but does not use the department budget.</p>
               </div>
               <div class="flex items-center gap-4">
                 <input v-if="pins.length" v-model="pinQuery" type="text" placeholder="Search PIN or description" aria-label="Search PIN or description"
                        class="modal-input w-56 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-[#D72821]/50">
+                <button type="button" @click="syncCucm" :disabled="isActing" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap disabled:opacity-50" title="Read-only: fills empty descriptions from the FAC name in CUCM and copies the level">Sync from CUCM</button>
                 <button type="button" @click="showPins = !showPins" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap">{{ showPins ? 'Hide PINs' : 'Show PINs' }}</button>
               </div>
             </div>
             <p v-if="pins.length === 0" class="p-6 text-xs text-slate-500">No PINs yet.</p>
             <p v-else-if="shownPins.length === 0" class="p-6 text-xs text-slate-500">No PIN matches.</p>
             <div v-else class="overflow-x-auto">
-              <table class="w-full min-w-[56rem] text-left text-sm">
+              <table class="w-full min-w-[62rem] text-left text-sm">
                 <thead class="bg-slate-50 dark:bg-white/[0.02] text-slate-600 dark:text-slate-400">
                   <tr>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest pl-4 w-10">#</th>
@@ -294,54 +276,206 @@
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Owner</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Description</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Level</th>
-                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Call types</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest">User quota (Rp)</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-right">Usage</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-center">Exclude</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest pr-4 w-12"><span class="sr-only">Remove</span></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-                  <tr v-for="(p, i) in shownPins" :key="p.id" class="align-top hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
+                  <template v-for="(p, i) in shownPins" :key="p.id">
+                  <tr class="align-top hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
                     <td class="p-3 pl-4 text-[10px] text-slate-500 tabular-nums">{{ i + 1 }}</td>
                     <td class="p-3 text-sm font-black tabular-nums text-[#D72821] whitespace-nowrap">
                       {{ showPins ? p.pin : mask(p.pin) }}
-                      <span v-if="p.is_limited" class="block text-[9px] font-black uppercase tracking-wider text-[#D72821]">Limited</span>
+                      <span v-if="p.is_limited" class="block text-[9px] font-black uppercase tracking-wider text-[#D72821]">{{ p.limit_reason === 'user' ? 'Limited · user quota' : 'Limited' }}</span>
                     </td>
-                    <td class="p-3 text-xs font-bold text-slate-300 whitespace-nowrap">{{ p.owner_name || '-' }}</td>
+                    <td class="p-3 text-xs font-bold whitespace-nowrap">
+                      <button type="button" @click="openPin = openPin === p.id ? null : p.id" :aria-expanded="openPin === p.id"
+                              class="inline-flex items-center gap-1 text-slate-300 hover:text-[#D72821] hover:underline" title="Show calls by type">
+                        {{ p.owner_name || p.description || 'No owner' }}<ChevronDown class="w-3.5 h-3.5 transition-transform" :class="openPin === p.id && 'rotate-180'" />
+                      </button>
+                    </td>
                     <td class="p-3">
                       <input :id="`pd-${p.id}`" type="text" maxlength="100" :value="p.description || ''" placeholder="-" aria-label="Description (authCodeDescription)"
                              @change="savePin(p, { description: $event.target.value })"
                              class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
                     </td>
                     <td class="p-3">
-                      <input :id="`pl-${p.id}`" type="number" min="0" max="255" step="1" :value="p.authorization_level ?? ''" placeholder="-" aria-label="Level (authorizationLevel)"
-                             @change="savePin(p, { authorization_level: $event.target.value })"
-                             class="modal-input w-20 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
-                      <span v-if="levelType(p.authorization_level)" :class="[badgeClass, 'mt-1.5 inline-block whitespace-nowrap']">{{ levelType(p.authorization_level).name }} · {{ levelType(p.authorization_level).scope }}</span>
-                      <span v-else-if="p.authorization_level !== null" class="mt-1.5 block text-[10px] text-slate-500">No type</span>
+                      <select :id="`pl-${p.id}`" :value="p.authorization_level ?? ''" aria-label="Level (authorizationLevel)"
+                              @change="savePin(p, { authorization_level: $event.target.value })"
+                              class="modal-input w-44 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+                        <option value="">-</option>
+                        <option v-for="o in levelOptions(p.authorization_level)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
                     </td>
                     <td class="p-3">
-                      <div v-if="p.by_type.length" class="flex flex-col items-start gap-1">
-                        <span v-for="t in p.by_type" :key="t.call_type" :class="[badgeClass, 'whitespace-nowrap']">{{ t.call_type }} · {{ t.calls }} calls · {{ rp(t.cost) }}</span>
-                      </div>
-                      <span v-else class="text-[11px] text-slate-500">-</span>
+                      <input :id="`pq-${p.id}`" type="number" min="1" step="any" :value="p.user_quota ?? ''" :disabled="p.is_excluded"
+                             :placeholder="p.is_excluded ? 'Unlimited' : 'No quota'"
+                             aria-label="User quota per month in Rp, empty means no quota"
+                             @change="savePin(p, { user_quota: $event.target.value })"
+                             class="modal-input w-32 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-50">
                     </td>
                     <td class="p-3 text-right text-[11px] text-slate-400 whitespace-nowrap">
                       <span class="block text-xs font-bold text-slate-300">{{ rp(p.cost) }}</span>
                       {{ p.calls }} calls · {{ minutes(p.duration) }}
                     </td>
                     <td class="p-3 text-center">
-                      <input type="checkbox" :checked="p.is_excluded" @change="toggleExclude(p, $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from limit`" class="w-4 h-4 accent-[#D72821]">
+                      <input type="checkbox" :checked="p.is_excluded" @change="togglePin(p, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from limit`" class="w-4 h-4 accent-[#D72821]">
                     </td>
                     <td class="p-3 pr-4 text-right">
                       <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Restore the PIN before removing it' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
                     </td>
                   </tr>
+                  <tr :class="openPin === p.id ? 'bg-slate-50/60 dark:bg-white/[0.02]' : '!border-0'">
+                    <td colspan="9" class="p-0">
+                      <div class="grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none"
+                           :class="openPin === p.id ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'" :inert="openPin !== p.id">
+                        <div class="overflow-hidden">
+                          <div class="px-4 pb-4 pt-2">
+                            <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-500">Calls by type · {{ p.owner_name || p.description || (showPins ? p.pin : mask(p.pin)) }} · {{ monthNames[pickMonth] }} {{ pickYear }}</p>
+                            <p v-if="p.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
+                            <div v-else :class="[tblWrap, 'max-w-3xl bg-white dark:bg-transparent']">
+                              <table class="w-full text-xs">
+                                <thead><tr :class="tblHead">
+                                  <th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th><th class="px-4 py-2.5 w-1/4">Share</th>
+                                </tr></thead>
+                                <tbody :class="tblBody">
+                                  <tr v-for="t in p.by_type" :key="t.call_type" :class="tblRow">
+                                    <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ t.call_type }}</td>
+                                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-500">{{ t.calls }}</td>
+                                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-500">{{ minutes(t.duration) }}</td>
+                                    <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(t.cost) }}</td>
+                                    <td class="px-4 py-2.5"><div :class="barTrack"><div class="h-1.5 rounded-full bg-[#D72821]/70" :style="{ width: share(t.cost, p.cost) }"></div></div></td>
+                                  </tr>
+                                </tbody>
+                                <tfoot><tr :class="tblFoot">
+                                  <td class="px-4 py-2.5">Total</td><td class="px-4 py-2.5 text-right tabular-nums">{{ p.calls }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ minutes(p.duration) }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ rp(p.cost) }}</td><td></td>
+                                </tr></tfoot>
+                              </table>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  </template>
                 </tbody>
               </table>
             </div>
           </div>
 
+          </div>
+
+          <div v-if="form.id" v-show="tab === 'usage'" class="space-y-6 min-w-0">
+            <p class="text-[11px] text-slate-500">{{ monthNames[pickMonth] }} {{ pickYear }}. All PINs of this department, including PINs marked Exclude. Days are in WIB.</p>
+            <div class="grid grid-cols-2 xl:grid-cols-5 gap-4">
+              <div v-for="stat in detailStats" :key="stat.label" class="glass rounded-2xl p-5 border border-slate-200 dark:border-white/10">
+                <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">{{ stat.label }}</p>
+                <p class="mt-1.5 text-lg font-black" :class="stat.warn ? 'text-[#D72821]' : 'text-slate-300'">{{ stat.value }}</p>
+                <p v-if="stat.note" class="mt-0.5 text-[11px] text-slate-500">{{ stat.note }}</p>
+              </div>
+            </div>
+            <div>
+              <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By user</p>
+              <p v-if="pins.length === 0" class="text-xs text-slate-500">No PINs yet.</p>
+              <div v-else :class="tblWrap">
+                <table class="w-full text-xs">
+                  <thead><tr :class="tblHead">
+                    <th class="px-4 py-2.5">PIN</th><th class="px-4 py-2.5">Owner</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Used</th><th class="px-4 py-2.5 text-right">Quota</th><th class="px-4 py-2.5 text-right">Remaining</th><th class="px-4 py-2.5">Status</th>
+                  </tr></thead>
+                  <tbody :class="tblBody">
+                    <tr v-for="p in [...pins].sort((a, b) => b.cost - a.cost)" :key="p.id" :class="tblRow">
+                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]">{{ showPins ? p.pin : mask(p.pin) }}</td>
+                      <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ p.owner_name || p.description || '-' }}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.calls }}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(p.cost) }}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.is_excluded ? 'Unlimited' : quotaOf(p) === null ? '-' : rp(quotaOf(p)) }}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums" :class="userLeft(p) !== null && userLeft(p) <= 0 ? 'font-bold text-[#D72821]' : 'text-slate-400'">{{ userLeft(p) === null ? '-' : rp(Math.max(0, userLeft(p))) }}</td>
+                      <td class="px-4 py-2.5 text-[10px] font-black uppercase tracking-wider" :class="p.is_limited ? 'text-[#D72821]' : 'text-slate-500'">{{ userStatus(p) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p v-if="!usage" class="text-xs text-slate-500">Loading...</p>
+            <p v-else-if="usage.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
+            <template v-else>
+              <div>
+                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By call type</p>
+                <div :class="tblWrap">
+                  <table class="w-full text-xs">
+                    <thead><tr :class="tblHead">
+                      <th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th><th class="px-4 py-2.5 w-1/3">Share</th>
+                    </tr></thead>
+                    <tbody :class="tblBody">
+                      <tr v-for="t in usage.by_type" :key="t.call_type" :class="tblRow">
+                        <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ t.call_type }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ t.calls }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ minutes(t.duration) }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(t.cost) }}</td>
+                        <td class="px-4 py-2.5"><div :class="barTrack"><div class="h-1.5 rounded-full bg-[#D72821]/70" :style="{ width: share(t.cost, usageTotal) }"></div></div></td>
+                      </tr>
+                    </tbody>
+                    <tfoot><tr :class="tblFoot">
+                      <td class="px-4 py-2.5">Total</td><td class="px-4 py-2.5 text-right tabular-nums">{{ usage.by_type.reduce((n, t) => n + t.calls, 0) }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ minutes(usage.by_type.reduce((n, t) => n + t.duration, 0)) }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ rp(usageTotal) }}</td><td></td>
+                    </tr></tfoot>
+                  </table>
+                </div>
+              </div>
+              <div>
+                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By day</p>
+                <div :class="tblWrap">
+                  <table class="w-full text-xs">
+                    <thead><tr :class="tblHead">
+                      <th class="px-4 py-2.5">Day</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th><th class="px-4 py-2.5 w-1/3"></th>
+                    </tr></thead>
+                    <tbody :class="tblBody">
+                      <tr v-for="d in usage.daily" :key="d.day" :class="tblRow">
+                        <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300 tabular-nums">{{ d.day }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ d.calls }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ minutes(d.duration) }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(d.cost) }}</td>
+                        <td class="px-4 py-2.5"><div :class="barTrack"><div class="h-1.5 rounded-full bg-[#D72821]/70" :style="{ width: share(d.cost, dailyMax) }"></div></div></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <p v-if="!form.id" v-show="tab === 'usage' || tab === 'events'" class="text-xs text-slate-500">Save the profile first. Usage and Event Logs fill in once the department has PINs and activity.</p>
+
+          <div v-if="form.id" v-show="tab === 'events'" class="space-y-3 min-w-0">
+            <p class="text-[11px] text-slate-500">Temporary balance, Limit and Restore (manual and automatic), PIN changes and budget changes. "system" = done automatically after a CDR import or the monthly reset.</p>
+            <p v-if="!events" class="text-xs text-slate-500">Loading...</p>
+            <p v-else-if="events.length === 0" class="text-xs text-slate-500">No events yet. Only actions from now on are recorded.</p>
+            <template v-else>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events">
+                <button v-for="f in eventFilters" :key="f.value" type="button" @click="eventFilter = f.value" :aria-pressed="eventFilter === f.value"
+                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
+                        :class="eventFilter === f.value ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
+                  {{ f.label }} ({{ f.value ? events.filter(e => e.type === f.value).length : events.length }})
+                </button>
+              </div>
+              <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">No events of this type.</p>
+              <div v-else :class="tblWrap">
+                <table class="w-full min-w-[44rem] text-xs">
+                  <thead><tr :class="tblHead">
+                    <th class="px-4 py-2.5 w-40">Time</th><th class="px-4 py-2.5 w-32">Type</th><th class="px-4 py-2.5">Detail</th><th class="px-4 py-2.5 w-32">By</th>
+                  </tr></thead>
+                  <tbody :class="tblBody">
+                    <tr v-for="e in shownEvents" :key="e.id" :class="tblRow">
+                      <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">{{ new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
+                      <td class="px-4 py-2.5"><span :class="[badgeClass, 'whitespace-nowrap']">{{ eventLabels[e.type] || e.type }}</span></td>
+                      <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ e.message }}</td>
+                      <td class="px-4 py-2.5 whitespace-nowrap font-bold" :class="e.created_by && e.created_by !== 'system' ? 'text-slate-700 dark:text-slate-300' : 'text-slate-500'">{{ e.created_by || 'system' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
           </div>
 
           <div class="pt-4 flex justify-end gap-3">
@@ -352,11 +486,35 @@
       </div>
     </div>
 
+    <div v-if="topup" class="fixed inset-0 flex items-center justify-center z-[60] p-4 bg-slate-900/20 backdrop-blur-sm animate-fade-in">
+      <div class="modal-bg bg-[#111111] rounded-[2rem] w-full max-w-md shadow-2xl border border-white/10">
+        <div class="modal-header rounded-t-[2rem] p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
+          <h2 class="text-xl font-black text-[#D72821] tracking-tight">Temporary balance · {{ topup.dept.name }}</h2>
+          <button @click="topup = null" class="p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 transition-all" aria-label="Close"><X class="w-4 h-4" /></button>
+        </div>
+        <form @submit.prevent="saveTopup" class="p-6 space-y-5">
+          <p class="text-[11px] text-slate-500">Advance for this month only. The invoice still counts real usage; whatever is unused disappears at the monthly reset, but the record stays in Event Logs. Limited PINs are restored when the remaining budget becomes positive.</p>
+          <div>
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-amount">Amount (Rp)</label>
+            <input id="t-amount" v-model.number="topup.amount" type="number" min="1" step="any" required :class="inputClass">
+          </div>
+          <div>
+            <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-note">Note (optional)</label>
+            <input id="t-note" v-model="topup.note" type="text" maxlength="255" :class="inputClass">
+          </div>
+          <div class="pt-2 flex justify-end gap-3">
+            <button type="button" @click="topup = null" class="px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-all">Cancel</button>
+            <button type="submit" :disabled="isActing" class="bg-[#D72821] hover:bg-[#b01e18] disabled:opacity-50 text-white px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md shadow-[#D72821]/20">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <ConfirmModal
       :show="Boolean(pendingAction)"
-      :title="pendingAction?.type === 'limit' ? 'Limit PINs' : 'Restore PINs'"
+      :title="'Restore PINs'"
       :message="actionMessage"
-      :confirmText="pendingAction?.type === 'limit' ? 'Limit PINs' : 'Restore PINs'"
+      :confirmText="'Restore PINs'"
       :isLoading="isActing"
       @confirm="runAction"
       @cancel="pendingAction = null"
@@ -376,7 +534,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import PinPicker from '../../components/PinPicker.vue';
@@ -408,16 +566,8 @@ const showNotification = (message, type = 'success') => {
 };
 
 const rp = (n) => `Rp ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-const percent = (d) => Math.min(100, Math.round((d.usage / d.monthly_budget) * 100));
-const isLow = (d) => d.monthly_budget > 0 && d.remaining <= d.alert_threshold;
-const rateText = (a) => `Rp ${a.rate_per_second}/s`;
-const overrides = (d) => d.access.filter(a => a.rate_per_second !== null);
-const defaultRate = (t) => (Number(t.rate_per_second) > 0 ? `Rp ${Number(t.rate_per_second)}/s` : 'Free');
-const scopeClass = {
-  Internal: 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10',
-  National: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-  International: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-};
+const percent = (d) => Math.min(100, Math.round((d.usage / d.budget) * 100));
+const isLow = (d) => d.budget > 0 && d.remaining <= d.alert_threshold;
 const badgeClass = 'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10';
 const inputClass = 'modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all';
 const mask = (pin) => (pin.length <= 2 ? '••' : '•'.repeat(pin.length - 2) + pin.slice(-2));
@@ -475,31 +625,70 @@ const pinsList = ref([]);
 const allUsers = ref([]);
 const pinResult = ref('');
 const showPins = ref(false);
+const openPin = ref(null); // PIN yang rincian per tipe panggilannya sedang dibuka
 const pinQuery = ref('');
 const tab = ref('settings');
-const tabs = computed(() => [{ value: 'settings', label: 'Settings' }, { value: 'pins', label: `PINs (${pins.value.length})` }]);
-const emptyForm = () => ({ id: null, name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0, access: {} });
+const tabs = computed(() => [
+  { value: 'settings', label: 'Settings' },
+  { value: 'pins', label: `PINs (${pins.value.length})` },
+  { value: 'usage', label: 'Usage' },
+  { value: 'events', label: 'Event Logs' }
+]);
+const eventLabels = { topup: 'Temp. balance', limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile' };
+const eventFilters = [{ value: '', label: 'All' }, ...Object.entries(eventLabels).map(([value, label]) => ({ value, label }))];
+const eventFilter = ref('');
+const shownEvents = computed(() => (events.value || []).filter(e => !eventFilter.value || e.type === eventFilter.value));
+// Gaya tabel bersama (Usage, Event Logs, rincian PIN)
+const tblWrap = 'overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10';
+const tblHead = 'bg-slate-50 dark:bg-white/[0.03] text-left text-[10px] font-black uppercase tracking-widest text-slate-500';
+const tblBody = 'divide-y divide-slate-100 dark:divide-white/5';
+const tblRow = 'hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors';
+const tblFoot = 'border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] font-black text-slate-700 dark:text-slate-300';
+const barTrack = 'h-1.5 rounded-full bg-slate-100 dark:bg-white/5';
+const usage = ref(null);
+const events = ref(null);
+const usageTotal = computed(() => usage.value ? usage.value.by_type.reduce((s, t) => s + t.cost, 0) : 0);
+const dailyMax = computed(() => usage.value ? Math.max(0, ...usage.value.daily.map(d => d.cost)) : 0);
+// Kuota user efektif: kuota PIN sendiri, kalau kosong bawaan departemen. Sisa null = tanpa kuota atau PIN Exclude.
+const quotaOf = (p) => p.user_quota;
+const userLeft = (p) => (p.is_excluded || quotaOf(p) === null ? null : quotaOf(p) - p.cost);
+const userStatus = (p) => {
+  if (p.is_limited) return p.limit_reason === 'user' ? 'Limited · user quota' : 'Limited · department';
+  if (p.is_excluded) return 'Unlimited (Exclude)';
+  return userLeft(p) !== null && userLeft(p) <= 0 ? 'Quota used up' : 'OK';
+};
+const share = (n, total) => `${total > 0 ? Math.round((n / total) * 100) : 0}%`;
+// Dimuat saat tab dibuka, jadi selalu terbaru (mis. setelah Temp. balance atau Limit)
+watch(tab, async (t) => {
+  const id = form.value.id;
+  if (!id || (t !== 'usage' && t !== 'events')) return;
+  try {
+    if (t === 'usage') usage.value = (await axios.get(`${apiBase}/${id}/usage`, { params: { month: pickMonth.value + 1, year: pickYear.value } })).data;
+    else events.value = (await axios.get(`${apiBase}/${id}/events`)).data;
+  } catch { showNotification('Failed to load data.', 'error'); }
+});
+const periodLabel = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const emptyForm = () => ({ id: null, name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0 });
 const form = ref(emptyForm());
 
-// Tipe yang ditawarkan: aktif dan berbiaya, ditambah tipe yang sudah terpasang di departemen ini
-const accessRows = ref([]);
+const topups = ref([]);
+const fetchTopups = async (id) => {
+  topups.value = (await axios.get(`${apiBase}/${id}/topups`, { params: { month: pickMonth.value + 1, year: pickYear.value } })).data;
+};
 
 const fetchPins = async (id) => {
   pins.value = (await axios.get(`${apiBase}/${id}/pins`, { params: { month: pickMonth.value + 1, year: pickYear.value } })).data;
 };
 
 const openModal = async (dept = null) => {
-  const existing = new Map((dept ? dept.access : []).map(a => [a.call_type_id, a]));
-  accessRows.value = callTypes.value.filter(t => t.is_active || existing.has(t.id));
-  const access = {};
-  for (const t of accessRows.value) {
-    const a = existing.get(t.id);
-    access[t.id] = { rate: a && a.rate_per_second !== null ? a.rate_per_second : '' };
-  }
   form.value = dept
-    ? { id: dept.id, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.monthly_budget, alert_threshold: dept.alert_threshold, access }
-    : { ...emptyForm(), access };
+    ? { id: dept.id, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.current_budget, alert_threshold: dept.alert_threshold }
+    : emptyForm();
   pins.value = [];
+  topups.value = [];
+  usage.value = null;
+  events.value = null;
+  eventFilter.value = '';
   pinsList.value = [];
   pinResult.value = '';
   pinQuery.value = '';
@@ -508,7 +697,7 @@ const openModal = async (dept = null) => {
   showModal.value = true;
   fetchUsers();
   if (dept) {
-    try { await fetchPins(dept.id); } catch { showNotification('Failed to load PINs.', 'error'); }
+    try { await Promise.all([fetchPins(dept.id), fetchTopups(dept.id)]); } catch { showNotification('Failed to load PINs.', 'error'); }
   }
 };
 
@@ -532,8 +721,7 @@ const saveProfile = async () => {
   const f = form.value;
   const payload = {
     name: f.name, pic_name: f.pic_name, pic_email: f.pic_email,
-    monthly_budget: f.monthly_budget, alert_threshold: f.alert_threshold,
-    access: accessRows.value.filter(t => f.access[t.id].rate !== '' && f.access[t.id].rate !== null).map(t => ({ call_type_id: t.id, rate_per_second: f.access[t.id].rate }))
+    monthly_budget: f.monthly_budget, alert_threshold: f.alert_threshold
   };
   try {
     if (f.id) {
@@ -566,32 +754,25 @@ const shownPins = computed(() => {
   const q = pinQuery.value.trim().toLowerCase();
   return pins.value.filter(p => !q || p.pin.includes(q) || (p.description || '').toLowerCase().includes(q) || (p.owner_name || '').toLowerCase().includes(q));
 });
-const typeTotals = computed(() => {
-  const m = new Map();
-  for (const p of pins.value) {
-    for (const t of p.by_type) {
-      const r = m.get(t.call_type) || { call_type: t.call_type, calls: 0, duration: 0, cost: 0 };
-      r.calls += t.calls; r.duration += t.duration; r.cost += Number(t.cost);
-      m.set(t.call_type, r);
-    }
-  }
-  return [...m.values()];
-});
 const detailStats = computed(() => {
   const d = detail.value;
   if (!d) return [];
-  const budget = d.monthly_budget > 0;
+  const budget = d.budget > 0;
   return [
-    { label: 'Budget', value: budget ? rp(d.monthly_budget) : 'No budget' },
-    { label: 'Used', value: rp(d.usage), note: `${d.total_calls} calls` },
+    { label: 'Budget', value: budget ? rp(d.budget) : 'No budget', note: d.topup_count ? `incl. ${d.topup_count} temp. balance` : null },
+    { label: 'Used', value: rp(d.usage), note: [`${d.total_calls} calls`, d.excluded_usage > 0 && `${rp(d.excluded_usage)} from Exclude PINs not counted`].filter(Boolean).join(' · ') },
     { label: 'Remaining', value: budget ? rp(d.remaining) : '-', warn: isLow(d) },
+    { label: 'Temp. balance', value: rp(d.topup_total), note: d.topup_total ? `used ${rp(d.topup_used)} (billed) · unused ${rp(d.topup_total - d.topup_used)}` : 'none this month' },
     { label: 'PINs', value: String(d.pin_count), note: d.limited_pins ? `${d.limited_pins} limited` : null, warn: Boolean(d.limited_pins) }
   ];
 });
 
-// Tipe panggilan untuk sebuah level, dari aturan di menu Call Types
-const levelType = (level) => (level === null || level === undefined ? null
-  : callTypes.value.find(t => t.rules.some(r => Number(r.value) === Number(level))) || null);
+// Pilihan level dari aturan di menu Call Types; level PIN yang belum punya aturan tetap ditampilkan supaya tidak hilang
+const levelOptions = (current) => {
+  const opts = callTypes.value.flatMap(t => t.rules.map(r => ({ value: Number(r.value), label: `${r.value} · ${t.name} (${t.scope})` })));
+  if (current !== null && current !== undefined && !opts.some(o => o.value === Number(current))) opts.push({ value: Number(current), label: `${current} · No type` });
+  return opts.sort((a, b) => a.value - b.value);
+};
 
 const minutes = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
 
@@ -600,16 +781,34 @@ const savePin = async (pin, changes) => {
   try {
     const { data } = await axios.put(`/master/department-pins/${pin.id}`, changes);
     Object.assign(pin, data); // server mengembalikan nilai yang sudah dirapikan (trim, null)
+    // Kuota bisa langsung membatasi atau memulihkan PIN di CUCM
+    if ('user_quota' in changes) await Promise.all([fetchPins(form.value.id), fetchProfiles()]);
   } catch (error) {
     showNotification(error.response?.data?.message || 'Failed to update PIN.', 'error');
     await fetchPins(form.value.id);
   }
 };
 
-const toggleExclude = async (pin, value) => {
+const syncCucm = async () => {
+  isActing.value = true;
   try {
-    await axios.put(`/master/department-pins/${pin.id}`, { is_excluded: value });
-    pin.is_excluded = value;
+    const { updated, not_found } = (await axios.post(`${apiBase}/${form.value.id}/sync`)).data;
+    showNotification(`Synced from CUCM: ${updated} PIN updated${not_found.length ? `, ${not_found.length} not found in CUCM` : ''}.`, 'success');
+    await fetchPins(form.value.id);
+    fetchProfiles();
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to sync from CUCM.', 'error');
+  } finally {
+    isActing.value = false;
+  }
+};
+
+const togglePin = async (pin, field, value) => {
+  try {
+    await axios.put(`/master/department-pins/${pin.id}`, { [field]: value });
+    pin[field] = value;
+    // Exclude bisa langsung memulihkan/membatasi PIN (kuota user)
+    if (field === 'is_excluded') await Promise.all([fetchPins(form.value.id), fetchProfiles()]);
   } catch (error) {
     showNotification(error.response?.data?.message || 'Failed to update PIN.', 'error');
     await fetchPins(form.value.id);
@@ -626,25 +825,42 @@ const removePin = async (pin) => {
   }
 };
 
-// Limit/Restore: menurunkan lalu mengembalikan level FAC PIN departemen di CUCM (PIN yang di-exclude dilewati)
+// Restore: mengembalikan level FAC PIN yang dibatasi otomatis (budget/kuota habis) ke level sebelumnya di CUCM
 const actionBtn = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all';
 const pendingAction = ref(null);
 const isActing = ref(false);
 const askAction = (dept, type) => { pendingAction.value = { dept, type }; };
 const actionMessage = computed(() => {
   if (!pendingAction.value) return '';
-  const { dept, type } = pendingAction.value;
-  return type === 'limit'
-    ? `This lowers the CUCM authorization level of ${dept.limitable_pins} PIN(s) of ${dept.name}. Excluded PINs are skipped. Limited PINs are restored automatically on the 1st of each month.`
-    : `This sets the CUCM authorization level of ${dept.limited_pins} limited PIN(s) of ${dept.name} back to what it was before. A PIN whose level was changed in CUCM while limited keeps that level.`;
+  const { dept } = pendingAction.value;
+  return `This sets the CUCM authorization level of ${dept.limited_pins} limited PIN(s) of ${dept.name} back to what it was before. A PIN whose level was changed in CUCM while limited keeps that level.`;
 });
+const topup = ref(null);
+const openTopup = (dept) => { topup.value = { dept, amount: null, note: '' }; };
+const saveTopup = async () => {
+  const { dept, amount, note } = topup.value;
+  isActing.value = true;
+  try {
+    const { restore } = (await axios.post(`${apiBase}/${dept.id}/topups`, { amount, note })).data;
+    const restoreNote = restore?.error ? ` PINs were not restored: ${restore.error}.` : restore ? ` ${restore.restored} limited PIN restored.${restore.held ? ` ${restore.held} still limited (user quota used up).` : ''}` : '';
+    showNotification(`Temporary balance of ${rp(amount)} saved for ${dept.name}.${restoreNote}`, restore?.error ? 'error' : 'success');
+    topup.value = null;
+    fetchProfiles();
+    if (showModal.value && form.value.id === dept.id) fetchTopups(dept.id);
+  } catch (error) {
+    console.error('Error saving top up:', error);
+    showNotification(error.response?.data?.message || 'Failed to save temporary balance.', 'error');
+  } finally {
+    isActing.value = false;
+  }
+};
 const runAction = async () => {
   const { dept, type } = pendingAction.value;
   isActing.value = true;
   try {
     const r = (await axios.post(`${apiBase}/${dept.id}/${type}`)).data;
     const problems = [r.not_found.length && `${r.not_found.length} not found in CUCM`, r.failed.length && `${r.failed.length} failed`].filter(Boolean);
-    showNotification([type === 'limit' ? `${r.limited} PIN limited` : `${r.restored} PIN restored`, ...(r.kept?.length ? [`${r.kept.length} kept at the level set in CUCM`] : []), ...problems].join(', ') + '.', problems.length ? 'error' : 'success');
+    showNotification([`${r.restored} PIN restored`, ...(r.held ? [`${r.held} still limited (user quota used up)`] : []), ...(r.kept?.length ? [`${r.kept.length} kept at the level set in CUCM`] : []), ...problems].join(', ') + '.', problems.length ? 'error' : 'success');
     fetchProfiles();
   } catch (error) {
     console.error(`Error on ${type}:`, error);

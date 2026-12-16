@@ -8,6 +8,7 @@ const { Sequelize } = require('sequelize');
 const db = require('./models');
 const BillingService = require('./billingService');
 const { checkDepartments } = require('./services/departmentAlerts');
+const { limitDepartments, limitOverUserQuota } = require('./services/facLimit');
 
 // Configuration
 const CONFIG = {
@@ -402,7 +403,9 @@ async function processFile(filePath) {
         logger.success(`File moved to success folder: ${successPath}`);
 
         if (processedRows > 0) {
-          await checkDepartments().catch(e => logger.error(`Department alert check failed: ${e.message}`));
+          const exhausted = await checkDepartments().catch(e => logger.error(`Department alert check failed: ${e.message}`));
+          await limitDepartments(exhausted || []).catch(e => logger.error(`Auto limit failed: ${e.message}`));
+          await limitOverUserQuota().catch(e => logger.error(`User quota limit failed: ${e.message}`));
         }
         
         await saveImportLog(fileName, errorRows ? 'partial' : 'success', { processedRows, skippedRows, errorRows }, firstRowError);

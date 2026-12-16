@@ -17,7 +17,9 @@ module.exports = (sequelize, DataTypes) => {
     is_excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     is_limited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     original_level: { type: DataTypes.INTEGER, allowNull: true },
-    limited_level: { type: DataTypes.INTEGER, allowNull: true }
+    limited_level: { type: DataTypes.INTEGER, allowNull: true },
+    user_quota: { type: DataTypes.DECIMAL(15, 2), allowNull: true },
+    limit_reason: { type: DataTypes.STRING(12), allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartmentpin',

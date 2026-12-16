@@ -33,7 +33,7 @@
               <template v-if="doc.type === 'user'">
                 <template v-if="doc.entity.pin"><dt class="text-slate-500">PIN</dt><dd>{{ doc.entity.pin }}</dd></template>
                 <template v-else-if="doc.entity.extension"><dt class="text-slate-500">Extension</dt><dd>{{ doc.entity.extension }}</dd></template>
-                <template v-if="doc.entity.team"><dt class="text-slate-500">Cost Center</dt><dd>{{ doc.entity.team }}</dd></template>
+                <template v-if="doc.entity.team"><dt class="text-slate-500">Team</dt><dd>{{ doc.entity.team }}</dd></template>
                 <template v-if="doc.entity.department"><dt class="text-slate-500">Department</dt><dd>{{ doc.entity.department }}</dd></template>
               </template>
               <template v-else>
@@ -76,6 +76,27 @@
             </table>
           </section>
 
+          <section v-if="doc.budget" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Budget Summary</h2>
+            <table class="w-full text-xs">
+              <tbody>
+                <tr class="border-b border-slate-100"><td class="py-1.5 text-slate-500">Monthly budget</td><td class="py-1.5 text-right tabular-nums text-slate-500">{{ rupiah(doc.budget.base) }}</td></tr>
+                <tr class="border-b border-slate-300"><td class="py-1.5 text-slate-500">Temporary balance given</td><td class="py-1.5 text-right tabular-nums text-slate-500">{{ rupiah(doc.budget.topup) }}<span v-if="doc.budget.topup > doc.budget.topup_used"> ({{ rupiah(doc.budget.topup - doc.budget.topup_used) }} unused, not billed)</span></td></tr>
+                <tr class="border-b border-slate-100"><td class="py-1.5">Usage within budget</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.within_budget) }}</td></tr>
+                <tr class="border-b border-slate-100 font-bold"><td class="py-1.5">Temporary balance used</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.topup_used) }}</td></tr>
+                <tr v-if="doc.budget.over_limit > 0" class="border-b border-slate-100"><td class="py-1.5">Over the limit (calls made before the PINs were limited)</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.over_limit) }}</td></tr>
+                <tr v-if="doc.budget.excluded > 0" class="border-b border-slate-100"><td class="py-1.5">Exclude PINs (not counted in the budget)</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.excluded) }}</td></tr>
+                <tr v-if="doc.budget.no_budget > 0" class="border-b border-slate-100"><td class="py-1.5">Months without a budget</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.no_budget) }}</td></tr>
+              </tbody>
+              <tfoot>
+                <tr class="border-t-2 border-slate-900 font-black">
+                  <td class="py-2">Total Due</td>
+                  <td class="py-2 text-right tabular-nums text-[#D72821]">{{ rupiah(doc.budget.within_budget + doc.budget.topup_used + doc.budget.over_limit + doc.budget.excluded + doc.budget.no_budget) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+
           <section v-if="doc.lines" class="mt-8">
             <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Call Details</h2>
             <table class="w-full text-[11px]">
@@ -109,7 +130,7 @@
                 <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
                   <th class="py-2 w-8">#</th>
                   <th class="py-2">Name</th>
-                  <th class="py-2">Extension</th>
+                  <th class="py-2">PIN / Ext</th>
                   <th class="py-2 text-right">Calls</th>
                   <th class="py-2 text-right">Duration (h:m:s)</th>
                   <th class="py-2 text-right">Cost</th>
@@ -119,7 +140,8 @@
                 <tr v-for="(m, i) in doc.members" :key="i" class="border-b border-slate-100">
                   <td class="py-1.5 tabular-nums text-slate-500">{{ i + 1 }}</td>
                   <td class="py-1.5">{{ m.name || 'Unregistered' }}</td>
-                  <td class="py-1.5 tabular-nums">{{ m.caller_extension }}</td>
+                  <!-- PIN anggota disamarkan: dokumen departemen dibagikan ke PIC -->
+                  <td class="py-1.5 tabular-nums">{{ m.pin ? `PIN ${'•'.repeat(Math.max(m.pin.length - 2, 2))}${m.pin.length > 2 ? m.pin.slice(-2) : ''}` : `Ext ${m.caller_extension || '-'}` }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ m.total_calls }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ formatDuration(m.total_duration) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ rupiah(m.total_cost) }}</td>
@@ -173,7 +195,7 @@ const fetchDetail = async () => {
 watch(() => props.show, (v) => { if (v) fetchDetail(); });
 
 const pad = (n) => String(n).padStart(2, '0');
-const typeCode = { user: 'U', dept: 'D', 'cost-center': 'CC' };
+const typeCode = { user: 'U', dept: 'D' };
 
 // Belum ada tabel invoice: nomor dibentuk dari jenis, periode, dan kode penerima sehingga selalu sama untuk periode yang sama.
 const invoiceNumber = computed(() => {

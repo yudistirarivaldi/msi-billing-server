@@ -1,7 +1,6 @@
 'use strict';
 
 const db = require('./models');
-const { Op } = require('sequelize');
 const log = require('./logger').child({ label: 'QUOTA' });
 
 class BillingService {
@@ -48,8 +47,8 @@ class BillingService {
     }
   }
 
-  // Biaya = durasi (detik) x rate per detik tipe panggilan; rate khusus departemen (Dept Profiles) didahulukan
-  static async calculateCost(duration, callType, departmentId = null) {
+  // Biaya = durasi (detik) x rate per detik tipe panggilan (hanya dari menu Call Types)
+  static async calculateCost(duration, callType) {
     try {
       if (duration <= 0) return 0;
 
@@ -57,14 +56,7 @@ class BillingService {
       const type = await db.mastercalltype.findOne({ where: { name: callType } });
       if (!type) return 0;
 
-      let rate = parseFloat(type.rate_per_second);
-      if (departmentId) {
-        const deptRate = await db.masterdepartmentcalltype.findOne({
-          where: { department_id: departmentId, call_type_id: type.id, rate_per_second: { [Op.ne]: null } }
-        });
-        if (deptRate) rate = parseFloat(deptRate.rate_per_second);
-      }
-      return parseFloat((duration * rate).toFixed(4));
+      return parseFloat((duration * parseFloat(type.rate_per_second)).toFixed(4));
     } catch (error) {
       log.error(`Error calculating cost: ${error.stack || error}`);
       return 0;
@@ -98,7 +90,7 @@ class BillingService {
     const departmentId = pinDepartmentId || (user && user.team ? user.team.department_id : null);
 
     // Step 3: Calculate Cost
-    const cost = await this.calculateCost(duration, callType, departmentId);
+    const cost = await this.calculateCost(duration, callType);
 
     // Step 4: Determine Status
     let status = 'Normal';
