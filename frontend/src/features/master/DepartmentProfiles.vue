@@ -212,12 +212,12 @@
             <div class="grid sm:grid-cols-2 gap-4 items-start">
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-budget">Monthly budget (Rp)</label>
-                <input id="f-budget" v-model.number="form.monthly_budget" type="number" min="0" step="any" required :class="inputClass">
+                <MoneyInput id="f-budget" v-model="form.monthly_budget" required :class="inputClass" />
                 <p v-for="u in (form.id ? detail?.upcoming_budgets || [] : [])" :key="u.period" class="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">Scheduled: {{ rp(u.amount) }} from {{ periodLabel(u.period) }}</p>
               </div>
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-threshold">Alert threshold (Rp)</label>
-                <input id="f-threshold" v-model.number="form.alert_threshold" type="number" min="0" step="any" required :class="inputClass">
+                <MoneyInput id="f-threshold" v-model="form.alert_threshold" required :class="inputClass" />
               </div>
             </div>
           </section>
@@ -261,8 +261,6 @@
               <div class="flex items-center gap-4">
                 <input v-if="pins.length" v-model="pinQuery" type="text" placeholder="Search PIN or description" aria-label="Search PIN or description"
                        class="modal-input w-56 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-[#D72821]/50">
-                <button type="button" @click="syncCucm" :disabled="isActing" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap disabled:opacity-50" title="Read-only: fills empty descriptions from the FAC name in CUCM and copies the level">Sync from CUCM</button>
-                <button type="button" @click="showPins = !showPins" class="text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline whitespace-nowrap">{{ showPins ? 'Hide PINs' : 'Show PINs' }}</button>
               </div>
             </div>
             <p v-if="pins.length === 0" class="p-6 text-xs text-slate-500">No PINs yet.</p>
@@ -287,7 +285,7 @@
                   <tr class="align-top hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
                     <td class="p-3 pl-4 text-[10px] text-slate-500 tabular-nums">{{ i + 1 }}</td>
                     <td class="p-3 text-sm font-black tabular-nums text-[#D72821] whitespace-nowrap">
-                      {{ showPins ? p.pin : mask(p.pin) }}
+                      {{ p.pin }}
                       <span v-if="p.is_limited" class="block text-[9px] font-black uppercase tracking-wider text-[#D72821]">{{ p.limit_reason === 'user' ? 'Limited · user quota' : 'Limited' }}</span>
                     </td>
                     <td class="p-3 text-xs font-bold whitespace-nowrap">
@@ -304,15 +302,15 @@
                     <td class="p-3">
                       <span v-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
                             :class="levelInfo(p.authorization_level).missing ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'"
-                            :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM)'">{{ levelInfo(p.authorization_level).text }}</span>
+                            :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM in Users)'">{{ levelInfo(p.authorization_level).text }}</span>
                       <span v-else class="text-xs text-slate-500">-</span>
                     </td>
                     <td class="p-3">
-                      <input :id="`pq-${p.id}`" type="number" min="1" step="any" :value="p.user_quota ?? ''" :disabled="p.is_excluded"
+                      <MoneyInput :id="`pq-${p.id}`" v-model="p.user_quota" :disabled="p.is_excluded"
                              :placeholder="p.is_excluded ? 'Unlimited' : 'No quota'"
                              aria-label="User quota per month in Rp, empty means no quota"
-                             @change="savePin(p, { user_quota: $event.target.value })"
-                             class="modal-input w-32 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-50">
+                             @change="savePin(p, { user_quota: $event })"
+                             class="modal-input w-36 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-50" />
                     </td>
                     <td class="p-3 text-right text-[11px] text-slate-400 whitespace-nowrap">
                       <span class="block text-xs font-bold text-slate-300">{{ rp(p.cost) }}</span>
@@ -331,7 +329,7 @@
                            :class="openPin === p.id ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'" :inert="openPin !== p.id">
                         <div class="overflow-hidden">
                           <div class="px-4 pb-4 pt-2">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-500">Calls by type · {{ p.owner_name || p.description || (showPins ? p.pin : mask(p.pin)) }} · {{ monthNames[pickMonth] }} {{ pickYear }}</p>
+                            <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-500">Calls by type · {{ p.owner_name || p.description || p.pin }} · {{ monthNames[pickMonth] }} {{ pickYear }}</p>
                             <p v-if="p.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
                             <div v-else :class="[tblWrap, 'max-w-3xl bg-white dark:bg-transparent']">
                               <table class="w-full text-xs">
@@ -384,7 +382,7 @@
                   </tr></thead>
                   <tbody :class="tblBody">
                     <tr v-for="p in [...pins].sort((a, b) => b.cost - a.cost)" :key="p.id" :class="tblRow">
-                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]">{{ showPins ? p.pin : mask(p.pin) }}</td>
+                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]">{{ p.pin }}</td>
                       <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ p.owner_name || p.description || '-' }}</td>
                       <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.calls }}</td>
                       <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(p.cost) }}</td>
@@ -494,7 +492,7 @@
           <p class="text-[11px] text-slate-500">Advance for this month only. The invoice still counts real usage; whatever is unused disappears at the monthly reset, but the record stays in Event Logs. Limited PINs are restored when the remaining budget becomes positive.</p>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-amount">Amount (Rp)</label>
-            <input id="t-amount" v-model.number="topup.amount" type="number" min="1" step="any" required :class="inputClass">
+            <MoneyInput id="t-amount" v-model="topup.amount" required :class="inputClass" />
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-note">Note (optional)</label>
@@ -536,6 +534,7 @@ import { Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, LayoutGrid, List,
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import PinPicker from '../../components/PinPicker.vue';
+import MoneyInput from '../../components/MoneyInput.vue';
 
 const apiBase = '/master/department-profiles';
 const now = new Date();
@@ -568,7 +567,6 @@ const percent = (d) => Math.min(100, Math.round((d.usage / d.budget) * 100));
 const isLow = (d) => d.budget > 0 && d.remaining <= d.alert_threshold;
 const badgeClass = 'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10';
 const inputClass = 'modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all';
-const mask = (pin) => (pin.length <= 2 ? '••' : '•'.repeat(pin.length - 2) + pin.slice(-2));
 
 const stats = computed(() => {
   const t = report.value.totals;
@@ -622,7 +620,6 @@ const pins = ref([]);
 const pinsList = ref([]);
 const allUsers = ref([]);
 const pinResult = ref('');
-const showPins = ref(false);
 const openPin = ref(null); // PIN yang rincian per tipe panggilannya sedang dibuka
 const pinQuery = ref('');
 const tab = ref('settings');
@@ -691,7 +688,6 @@ const openModal = async (dept = null) => {
   pinResult.value = '';
   pinQuery.value = '';
   tab.value = 'settings';
-  showPins.value = false;
   showModal.value = true;
   fetchUsers();
   if (dept) {
@@ -736,9 +732,8 @@ const saveProfile = async () => {
     let message = 'Profile saved.';
     if (pinsList.value.length) message = `Profile saved. ${await addPins(f.id)}.`;
     showNotification(message);
-    await fetchProfiles();
-    if (pinResult.value) await fetchPins(f.id); // modal tetap terbuka supaya pesan PIN terbaca
-    else showModal.value = false;
+    // Modal tetap terbuka supaya bisa lanjut edit tanpa membuka ulang
+    await Promise.all([fetchProfiles(), fetchPins(f.id), fetchTopups(f.id)]);
   } catch (error) {
     // Profil sudah tersimpan; form tetap terbuka (f.id terisi) supaya PIN bisa dicoba lagi tanpa membuat profil kedua
     showNotification(`Profile saved, but PINs failed: ${error.response?.data?.message || 'unknown error'}`, 'error');
@@ -784,20 +779,6 @@ const savePin = async (pin, changes) => {
   } catch (error) {
     showNotification(error.response?.data?.message || 'Failed to update PIN.', 'error');
     await fetchPins(form.value.id);
-  }
-};
-
-const syncCucm = async () => {
-  isActing.value = true;
-  try {
-    const { updated, not_found } = (await axios.post(`${apiBase}/${form.value.id}/sync`)).data;
-    showNotification(`Synced from CUCM: ${updated} PIN updated${not_found.length ? `, ${not_found.length} not found in CUCM` : ''}.`, 'success');
-    await fetchPins(form.value.id);
-    fetchProfiles();
-  } catch (error) {
-    showNotification(error.response?.data?.message || 'Failed to sync from CUCM.', 'error');
-  } finally {
-    isActing.value = false;
   }
 };
 

@@ -96,7 +96,7 @@
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="ct-rate">Rate per second (Rp)</label>
-            <input id="ct-rate" v-model="form.rate_per_second" type="number" min="0" step="any" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+            <MoneyInput id="ct-rate" v-model="form.rate_per_second" :decimals="4" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all" />
             <p class="mt-1.5 text-[11px] text-slate-500">Cost of a call = duration in seconds x this rate. 0 means free. A department can override it in Dept Profiles.</p>
           </div>
           <label class="modal-label flex items-start gap-3 text-sm text-slate-300 cursor-pointer">
@@ -144,6 +144,7 @@ import { Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import BaseSelect from '../../components/BaseSelect.vue';
+import MoneyInput from '../../components/MoneyInput.vue';
 
 const apiBase = '/master/call-types';
 const callTypes = ref([]);
