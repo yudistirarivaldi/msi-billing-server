@@ -88,7 +88,7 @@
                   </div>
                   <div class="min-w-0">
                     <div class="text-sm font-black text-[#D72821] truncate mb-0.5">{{ getName(item) }}</div>
-                    <div v-if="currentType === 'user'" class="text-[11px] text-slate-500 truncate">{{ item.pin ? `PIN ${mask(item.pin)}` : 'No PIN' }} · {{ item.department || 'No department' }}</div>
+                    <div v-if="currentType === 'user'" class="text-[11px] text-slate-500 truncate">{{ item.pin ? `PIN ${item.pin}` : 'No PIN' }} · {{ item.department || 'No department' }}</div>
                   </div>
                 </div>
               </td>
@@ -196,10 +196,9 @@ const fetchInvoice = async () => {
 };
 
 // Baris Per User = satu PIN (atau satu ekstensi untuk panggilan tanpa PIN)
-const mask = (pin) => (pin.length <= 2 ? '••' : '•'.repeat(pin.length - 2) + pin.slice(-2));
 const rp = (n) => `Rp ${Number(n).toLocaleString()}`;
 const getName = (item) => {
-  if (currentType.value === 'user') return item.name || (item.pin ? `PIN ${mask(item.pin)}` : `Ext ${item.caller_extension || '-'}`);
+  if (currentType.value === 'user') return item.name || (item.pin ? `PIN ${item.pin}` : `Ext ${item.caller_extension || '-'}`);
   return item.department || 'Unassigned';
 };
 // Status PIN saat ini (bukan per periode)
