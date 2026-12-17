@@ -135,6 +135,7 @@
               <th class="p-4 text-right">Temp. balance used</th>
               <th class="p-4 text-right">Over limit</th>
               <th class="p-4 text-right">Exclude PINs</th>
+              <th class="p-4 text-right" title="Usage counted in the budget, against budget + temporary balance">Budget used</th>
               <th class="p-4 w-40">Share</th>
             </tr>
           </thead>
@@ -146,6 +147,7 @@
               <td class="p-4 text-xs text-right tabular-nums">{{ d.budget ? `Rp ${d.budget.topup_used.toLocaleString()}` : '-' }}</td>
               <td class="p-4 text-xs text-right tabular-nums" :class="d.budget?.over_limit ? 'font-bold text-[#D72821]' : ''">{{ d.budget ? `Rp ${d.budget.over_limit.toLocaleString()}` : '-' }}</td>
               <td class="p-4 text-xs text-right tabular-nums">{{ d.budget ? `Rp ${d.budget.excluded.toLocaleString()}` : '-' }}</td>
+              <td class="p-4 text-xs text-right tabular-nums font-bold" :class="budgetUsed(d) >= 100 ? 'text-[#D72821]' : budgetUsed(d) >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'">{{ budgetUsed(d) === null ? '-' : `${budgetUsed(d)}%` }}</td>
               <td class="p-4">
                 <div class="flex items-center gap-2">
                   <div class="h-2 flex-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-[#D72821]" :style="{ width: deptShare(d) + '%' }"></div></div>
@@ -154,7 +156,7 @@
               </td>
             </tr>
             <tr v-if="deptCosts.length === 0">
-              <td colspan="7" class="p-10 text-center text-xs italic text-slate-500">No department cost in this period</td>
+              <td colspan="8" class="p-10 text-center text-xs italic text-slate-500">No department cost in this period</td>
             </tr>
           </tbody>
         </table>
@@ -368,6 +370,12 @@ const summary = ref([]);
 const topCallers = ref([]);
 const deptCosts = ref([]);
 const deptShare = (d) => Math.round((parseFloat(d.total_cost) / (totalMonthlyCost.value || 1)) * 100);
+// Bagian biaya yang memakai jatah (dalam budget, temp. balance terpakai, lewat batas) dibanding budget + temp. balance. Exclude tidak dihitung.
+const budgetUsed = (d) => {
+  const b = d.budget;
+  if (!b || b.base + b.topup <= 0) return null;
+  return Math.round(((b.within_budget + b.topup_used + b.over_limit) / (b.base + b.topup)) * 100);
+};
 const spenderName = (s) => s.name || (s.pin ? `PIN ${s.pin}` : `Ext ${s.caller_extension || '-'}`);
 
 // Spender modal reactive states

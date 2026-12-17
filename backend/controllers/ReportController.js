@@ -214,13 +214,18 @@ class ReportController {
             }), { calls: 0, duration: 0, cost: 0 });
 
             // Invoice departemen: pemakaian dipecah menurut budget tiap bulan (dalam budget, talangan terpakai, lewat batas, PIN Exclude, tanpa budget)
-            let budget = null;
+            let budget = null, topups = null;
             if (type === 'dept' && id !== 'unassigned') {
                 const sum = (await budgetSummaries(sMonth, sYear, eMonth, eYear)).get(id);
                 if (sum && (sum.base > 0 || sum.topup > 0)) budget = sum;
+                // Siapa memberi temporary balance dan kapan: jejak persetujuan di dokumen tagihan
+                topups = (await db.masterdepartmenttopup.findAll({
+                    where: { department_id: id, created_at: { [Op.between]: [startDate, endDate] } },
+                    attributes: ['amount', 'note', 'created_by', 'created_at'], order: [['created_at', 'ASC']], raw: true
+                })).map(t => ({ ...t, amount: parseFloat(t.amount) }));
             }
 
-            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget } });
+            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget, topups } });
         } catch (error) {
             log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });

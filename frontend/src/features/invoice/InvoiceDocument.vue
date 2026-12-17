@@ -97,6 +97,28 @@
             </table>
           </section>
 
+          <section v-if="doc.topups?.length" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Temporary Balance Log</h2>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2">Date &amp; Time</th>
+                  <th class="py-2">Note</th>
+                  <th class="py-2">Given by</th>
+                  <th class="py-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(t, i) in doc.topups" :key="i" class="border-b border-slate-100">
+                  <td class="py-1.5 tabular-nums">{{ new Date(t.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
+                  <td class="py-1.5">{{ t.note || '-' }}</td>
+                  <td class="py-1.5 font-bold">{{ t.created_by || '-' }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(t.amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
           <section v-if="doc.lines" class="mt-8">
             <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Call Details</h2>
             <table class="w-full text-[11px]">
