@@ -51,7 +51,7 @@ const title = computed(() => {
 
 // Page descriptions that used to sit in each page's banner.
 const subtitle = computed(() => ({
-  Dashboard: `Operational summary, call trends and abnormal activity alerts for ${new Date().getFullYear()}`,
+  Dashboard: `Spending, budgets and issues that need action in ${new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`,
   Invoice: 'Billing statements per user and per department',
   Analytics: 'Communication expenses and usage patterns',
   DepartmentProfiles: 'Monthly budget, PINs and spending per department',

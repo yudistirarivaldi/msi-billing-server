@@ -11,17 +11,12 @@ router.get('/invoice-detail', ReportController.getInvoiceDetail);
 router.get('/top-callers', ReportController.getTopCallers);
 router.get('/utilization', ReportController.getUtilization);
 router.get('/summary', ReportController.getSummary);
-router.get('/dashboard-stats', ReportController.getDashboardStats);
-router.get('/recent-calls', ReportController.getRecentCalls);
+router.get('/dashboard-alerts', ReportController.getDashboardAlerts);
 router.get('/user-calls/:userId', ReportController.getUserCalls);
 
 // Route untuk log panggilan
 router.get('/import-status', ReportController.getImportStatus);
 router.get('/call-logs', ReportController.getCallLogs);
 router.get('/call-logs/:id/raw', ReportController.getCallLogRaw);
-
-// Route untuk Alert & Abnormal
-router.get('/abnormal-calls', ReportController.getAbnormalCalls);
-router.get('/long-calls', ReportController.getLongCalls);
 
 module.exports = router;

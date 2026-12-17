@@ -1,32 +1,13 @@
 const fs = require('fs-extra');
 const path = require('path');
 const log = require('../logger').child({ label: 'REPORT' });
-const { usageByDepartment, monthSummary, monthRange, periodKey } = require('../services/departmentUsage');
+const { usageByDepartment, monthSummary, monthRange, periodKey, monthCostByPin } = require('../services/departmentUsage');
 const db = require('../models');
 const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam, sequelize } = require('../models');
-const { Op, fn, col, json, QueryTypes } = require('sequelize');
+const { Op, fn, col, json, literal, QueryTypes } = require('sequelize');
 
-// Helper function diletakkan di luar class agar aman dari masalah 'this'
-const getCucmCauseDescription = (code) => {
-    const causes = {
-        '0': 'Normal / No Error',
-        '1': 'Unallocated Number',
-        '16': 'Normal Call Clearing',
-        '17': 'User Busy',
-        '18': 'No User Responding',
-        '19': 'No Answer from User',
-        '21': 'Call Rejected',
-        '27': 'Destination Out of Order',
-        '28': 'Invalid Number Format',
-        '31': 'Normal Unspecified',
-        '34': 'No Circuit / Channel Available',
-        '38': 'Network Out of Order',
-        '41': 'Temporary Failure',
-        '47': 'Resource Unavailable',
-        '111': 'Protocol Error'
-    };
-    return causes[code] || `Error Code ${code}`;
-};
+// PIN dianggap mendekati kuota user saat pemakaian bulan ini >= 80% kuotanya
+const NEAR_QUOTA = 0.8;
 
 const convertCiscoTimestamp = (epoch) => {
     const parsedEpoch = parseInt(epoch);
@@ -404,17 +385,20 @@ class ReportController {
             const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
             const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
 
+            // Dikelompokkan per tanggal/jam WIB; koneksi Sequelize berjalan di UTC. interval=hour untuk grafik 1-3 hari.
+            const bucket = fn('to_char', literal(`normalized_time AT TIME ZONE 'Asia/Jakarta'`), req.query.interval === 'hour' ? 'YYYY-MM-DD HH24' : 'YYYY-MM-DD');
             const report = await CallsProcessed.findAll({
                 attributes: [
-                    [fn('DATE', col('normalized_time')), 'date'],
+                    [bucket, 'date'],
                     [fn('COUNT', col('callsprocessed.id')), 'total_calls'],
-                    [fn('SUM', col('duration')), 'total_duration']
+                    [fn('SUM', col('duration')), 'total_duration'],
+                    [fn('SUM', col('cost')), 'total_cost']
                 ],
                 where: {
                     normalized_time: { [Op.between]: [startDate, endDate] }
                 },
-                group: [fn('DATE', col('normalized_time'))],
-                order: [[fn('DATE', col('normalized_time')), 'ASC']]
+                group: [bucket],
+                order: [[bucket, 'ASC']]
             });
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
@@ -455,287 +439,46 @@ class ReportController {
         }
     }
 
-    // Recent Calls
-    getRecentCalls = async (req, res) => {
+    // Hal yang perlu ditindak di dashboard: PIN yang sedang diblokir, PIN mendekati kuota user, dan kesehatan impor CDR.
+    // Pemakaian PIN memakai monthCostByPin, sama dengan pemblokiran otomatis, jadi persentasenya cocok dengan saat PIN diblokir.
+    getDashboardAlerts = async (req, res) => {
         try {
-            // Ambil 20 panggilan teratas diurutkan berdasarkan waktu tersambung secara descending
-            const calls = await CallsProcessed.findAll({
-                limit: 20,
-                order: [['normalized_time', 'DESC']],
-                include: [
-                    // Gabungkan dengan data Master User berdasarkan Extension
-                    {
-                        model: MasterUsersExtension,
-                        as: 'user',
-                        attributes: ['name', 'pin']
-                    },
-                    // Gabungkan dengan data CdrRaw mentah untuk mendapatkan timestamp presisi
-                    {
-                        model: CdrRaw,
-                        as: 'cdr_raw',
-                        attributes: ['dateTimeOrigination', 'dateTimeConnect', 'dateTimeDisconnect']
-                    }
-                ]
-            });
-
-            // Format data panggilan untuk menyertakan timeline yang siap dikonsumsi oleh frontend
-            const formattedCalls = calls.map(call => {
-                const data = call.toJSON();
-                const cdr = data.cdr_raw || {};
-
-                // Konversi timestamp epoch detik dari Cisco ke objek Date/ISO String
-                const dialTime = convertCiscoTimestamp(cdr.dateTimeOrigination);
-                const connectTime = convertCiscoTimestamp(cdr.dateTimeConnect);
-                const disconnectTime = convertCiscoTimestamp(cdr.dateTimeDisconnect);
-
-                // Hitung durasi dering (ringing duration) dalam detik sebelum telepon diangkat
-                let ringingDuration = 0;
-                if (dialTime && connectTime) {
-                    ringingDuration = Math.max(0, Math.round((connectTime - dialTime) / 1000));
-                } else if (dialTime && disconnectTime) {
-                    // Jika panggilan tidak terjawab, dering dihitung sampai panggilan terputus
-                    ringingDuration = Math.max(0, Math.round((disconnectTime - dialTime) / 1000));
-                }
-
-                // Tambahkan field timeline ke objek response
-                return {
-                    ...data,
-                    timeline: {
-                        dial_time: dialTime ? dialTime.toISOString() : null,
-                        connect_time: connectTime ? connectTime.toISOString() : null,
-                        disconnect_time: disconnectTime ? disconnectTime.toISOString() : null,
-                        ringing_duration_seconds: ringingDuration
-                    }
-                };
-            });
-
-            // Kembalikan data sukses ke frontend
-            res.json({ success: true, data: formattedCalls });
-        } catch (error) {
-            // Log error jika ada kegagalan query database
-            log.error(`Error in getRecentCalls: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
-
-    // Dashboard Stats (KPI)
-    getDashboardStats = async (req, res) => {
-        try {
-            const now = new Date();
-            // Start of today in WIB (UTC+7)
-            let targetDate = new Date(now.getTime());
-            targetDate.setUTCHours(0 - 7, 0, 0, 0);
-
-            let totalToday = await CallsProcessed.count({
-                where: { normalized_time: { [Op.gte]: targetDate } }
-            });
-
-            let isFallback = false;
-            // Jika hari ini kosong, ambil data terakhir agar dashboard ada isinya
-            if (totalToday === 0) {
-                const latestCall = await CallsProcessed.findOne({ order: [['normalized_time', 'DESC']] });
-                if (latestCall) {
-                    targetDate = new Date(latestCall.normalized_time);
-                    targetDate.setHours(0, 0, 0, 0);
-                    totalToday = await CallsProcessed.count({
-                        where: { normalized_time: { [Op.gte]: targetDate } }
-                    });
-                    isFallback = true;
-                }
-            }
-
-            const abnormalToday = await CallsProcessed.count({
-                where: {
-                    normalized_time: { [Op.gte]: targetDate },
-                    [Op.or]: [{ duration: { [Op.lte]: 10 } }, { status: 'Abnormal' }]
-                }
-            });
-
-            const statsSum = await CallsProcessed.findOne({
-                attributes: [[fn('SUM', col('cost')), 'total_cost']],
-                where: { normalized_time: { [Op.gte]: targetDate } },
-                raw: true
-            });
-
+            const [pins, [importInfo], quotaPins, cost] = await Promise.all([
+                sequelize.query(
+                    `SELECT p.pin, p.description, p.limit_reason, p.updated_at AS since, d.name AS department
+                     FROM master_department_pins p JOIN master_departments d ON d.id = p.department_id
+                     WHERE p.is_limited ORDER BY p.updated_at DESC`, { type: QueryTypes.SELECT }),
+                sequelize.query(
+                    `SELECT (SELECT MAX(normalized_time) FROM calls_processed) AS last_call,
+                            (SELECT MAX(created_at) FROM cdr_import_logs) AS last_import,
+                            (SELECT COUNT(*) FROM cdr_import_logs WHERE status <> 'success' AND created_at > now() - interval '24 hours') AS problem_imports_24h`,
+                    { type: QueryTypes.SELECT }),
+                sequelize.query(
+                    `SELECT p.pin, COALESCE(MAX(u.name), p.description) AS name, d.name AS department, p.user_quota
+                     FROM master_department_pins p JOIN master_departments d ON d.id = p.department_id
+                     LEFT JOIN master_users_extensions u ON u.pin = p.pin
+                     WHERE p.user_quota IS NOT NULL AND p.user_quota > 0 AND NOT p.is_excluded AND NOT p.is_limited
+                     GROUP BY p.pin, p.description, d.name, p.user_quota`, { type: QueryTypes.SELECT }),
+                monthCostByPin()
+            ]);
+            const nearQuota = quotaPins
+                .map(p => ({ ...p, user_quota: parseFloat(p.user_quota), used: cost.get(p.pin) || 0 }))
+                .filter(p => p.used >= p.user_quota * NEAR_QUOTA)
+                .sort((a, b) => b.used / b.user_quota - a.used / a.user_quota);
             res.json({
                 success: true,
                 data: {
-                    total_today: totalToday,
-                    total_cost: parseFloat(statsSum?.total_cost || 0),
-                    success_rate: totalToday > 0 ? Math.round(((totalToday - abnormalToday) / totalToday) * 100) : 0,
-                    abnormal_today: abnormalToday,
-                    active_date: targetDate,
-                    is_live_today: !isFallback // Biar tau ini data hari ini atau data terakhir
+                    limited_pins: pins,
+                    near_quota: nearQuota,
+                    import: { ...importInfo, problem_imports_24h: parseInt(importInfo.problem_imports_24h, 10) }
                 }
             });
         } catch (error) {
+            log.error(`Error in getDashboardAlerts: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
         }
     }
 
-    // Alert Abnormal Calls (Detailed List)
-    getAbnormalCalls = async (req, res) => {
-        try {
-            // Dapatkan limit jumlah baris dari parameter query, default 10 baris
-            const { limit = 10 } = req.query;
-
-            // Query data calls_processed yang durasinya <= 10 detik atau memiliki status abnormal
-            const calls = await CallsProcessed.findAll({
-                limit: parseInt(limit),
-                order: [['normalized_time', 'DESC']],
-                where: {
-                    [Op.or]: [
-                        { duration: { [Op.lte]: 10 } },
-                        { status: 'Abnormal' }
-                    ]
-                },
-                include: [
-                    // Gabungkan dengan data Master User berdasarkan Extension
-                    {
-                        model: MasterUsersExtension,
-                        as: 'user',
-                        attributes: ['name', 'pin']
-                    },
-                    // Gabungkan dengan data CdrRaw mentah untuk mendapatkan kode pemutusan panggilan & timeline
-                    {
-                        model: CdrRaw,
-                        as: 'cdr_raw',
-                        attributes: [
-                            'dateTimeOrigination',
-                            'dateTimeConnect',
-                            'dateTimeDisconnect',
-                            'origCause_value',
-                            'destCause_value'
-                        ]
-                    }
-                ]
-            });
-
-            // Map data untuk menyematkan deskripsi error & timeline panggilan
-            const result = calls.map(call => {
-                const data = call.toJSON();
-                const cdr = data.cdr_raw || {};
-
-                // Ambil kode pemutusan panggilan (Cause Code) dari pemanggil atau penerima
-                const cause = cdr.destCause_value || cdr.origCause_value || 0;
-
-                // Konversi timestamp epoch detik dari Cisco ke objek Date/ISO String
-                const dialTime = convertCiscoTimestamp(cdr.dateTimeOrigination);
-                const connectTime = convertCiscoTimestamp(cdr.dateTimeConnect);
-                const disconnectTime = convertCiscoTimestamp(cdr.dateTimeDisconnect);
-
-                // Hitung durasi dering (ringing duration) dalam detik sebelum panggilan berakhir/terputus
-                let ringingDuration = 0;
-                if (dialTime && connectTime) {
-                    ringingDuration = Math.max(0, Math.round((connectTime - dialTime) / 1000));
-                } else if (dialTime && disconnectTime) {
-                    ringingDuration = Math.max(0, Math.round((disconnectTime - dialTime) / 1000));
-                }
-
-
-                // Kembalikan objek data yang lengkap dengan detail timeline & deskripsi error
-                return {
-                    ...data,
-                    error_description: getCucmCauseDescription(cause),
-                    timeline: {
-                        dial_time: dialTime ? dialTime.toISOString() : null,
-                        connect_time: connectTime ? connectTime.toISOString() : null,
-                        disconnect_time: disconnectTime ? disconnectTime.toISOString() : null,
-                        ringing_duration_seconds: ringingDuration
-                    }
-                };
-            });
-
-            // Kirim respon sukses ke frontend
-            res.json({ success: true, data: result });
-        } catch (error) {
-            // Log error secara detail di server backend
-            log.error(`Error in getAbnormalCalls: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
-
-    getLongCalls = async (req, res) => {
-        try {
-            // Dapatkan limit jumlah baris dari parameter query, default 10 baris
-            const { limit = 10 } = req.query;
-
-            // Query data calls_processed yang durasinya lebih dari 5 menit (300 detik)
-            const calls = await CallsProcessed.findAll({
-                limit: parseInt(limit),
-                order: [['normalized_time', 'DESC']],
-                where: {
-                    duration: {
-                        [Op.gt]: 300 // durasi panggil lebih dari 300 detik (5 menit)
-                    }
-                },
-                include: [
-                    // Gabungkan dengan data Master User berdasarkan Extension
-                    {
-                        model: MasterUsersExtension,
-                        as: 'user',
-                        attributes: ['name', 'pin'], include: [{ model: MasterTeam, as: 'team', attributes: ['name'], include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] }]
-                    },
-                    // Gabungkan dengan data CdrRaw mentah untuk mendapatkan data timeline
-                    {
-                        model: CdrRaw,
-                        as: 'cdr_raw',
-                        attributes: [
-                            'dateTimeOrigination',
-                            'dateTimeConnect',
-                            'dateTimeDisconnect',
-                            'origCause_value',
-                            'destCause_value'
-                        ]
-                    }
-                ]
-            });
-
-            // Map data untuk menyematkan deskripsi & timeline panggilan
-            const result = calls.map(call => {
-                const data = call.toJSON();
-                const cdr = data.cdr_raw || {};
-
-                // Konversi timestamp epoch detik dari Cisco ke objek Date/ISO String
-                const dialTime = convertCiscoTimestamp(cdr.dateTimeOrigination);
-                const connectTime = convertCiscoTimestamp(cdr.dateTimeConnect);
-                const disconnectTime = convertCiscoTimestamp(cdr.dateTimeDisconnect);
-
-                // Hitung durasi dering (ringing duration) dalam detik
-                let ringingDuration = 0;
-                if (dialTime && connectTime) {
-                    ringingDuration = Math.max(0, Math.round((connectTime - dialTime) / 1000));
-                } else if (dialTime && disconnectTime) {
-                    ringingDuration = Math.max(0, Math.round((disconnectTime - dialTime) / 1000));
-                }
-
-                // Format durasi dalam menit dan detik agar mudah dibaca di UI
-                const minutes = Math.floor(data.duration / 60);
-                const seconds = data.duration % 60;
-                const durationFormatted = `${minutes}m ${seconds}s`;
-
-
-                // Kembalikan objek data yang lengkap dengan detail timeline & deskripsi durasi
-                return {
-                    ...data,
-                    duration_formatted: durationFormatted,
-                    timeline: {
-                        dial_time: dialTime ? dialTime.toISOString() : null,
-                        connect_time: connectTime ? connectTime.toISOString() : null,
-                        disconnect_time: disconnectTime ? disconnectTime.toISOString() : null,
-                        ringing_duration_seconds: ringingDuration
-                    }
-                };
-            });
-
-            // Kirim respon sukses ke frontend
-            res.json({ success: true, data: result });
-        } catch (error) {
-            // Log error secara detail di server backend
-            log.error(`Error in getLongCalls: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
 
     // Daftar log panggilan (calls_processed) dengan paginasi di server
     getCallLogs = async (req, res) => {

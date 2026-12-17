@@ -1,14 +1,92 @@
 <template>
   <div class="dashboard-view space-y-8 animate-fade-in">
 
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-      <div v-for="kpi in kpiCards" :key="kpi.label" class="stat-card glass p-6 rounded-[2rem] border-l-4 border-l-[#D72821] transition-all hover:translate-y-[-4px]">
+    <!-- KPI bulan berjalan; sumber angka sama dengan Dept Profiles -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
+      <div v-for="kpi in kpiCards" :key="kpi.label" class="stat-card glass p-6 rounded-[2rem] border-l-4 border-l-[#D72821]">
         <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{{ kpi.label }}</p>
-        <h3 class="text-3xl font-black mt-2 text-[#D72821]">{{ kpi.value }}</h3>
+        <h3 class="text-3xl font-black mt-2 text-[#D72821] tabular-nums">{{ kpi.value }}</h3>
+        <p class="mt-2 text-[11px] font-semibold text-slate-500">{{ kpi.note }}</p>
       </div>
     </div>
 
+    <!-- Hal yang perlu ditindak -->
+    <div class="glass p-8 rounded-[3rem]">
+      <h4 class="text-xl font-black text-[#D72821] tracking-tight mb-6">Needs attention</h4>
+      <div class="grid gap-6 md:grid-cols-3">
+        <!-- Impor CDR -->
+        <div class="rounded-[2rem] border border-slate-200 bg-slate-50/70 p-6 flex flex-col">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-2xl bg-[#D72821]/10 text-[#D72821] flex items-center justify-center"><Database class="w-5 h-5" /></span>
+              <p class="text-sm font-black text-slate-800">CDR import</p>
+            </div>
+            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider" :class="alerts.import.problem_imports_24h ? 'bg-[#D72821]/10 text-[#D72821]' : 'bg-emerald-50 text-emerald-700'">
+              <component :is="alerts.import.problem_imports_24h ? AlertTriangle : CheckCircle2" class="w-3 h-3" />{{ alerts.import.problem_imports_24h || 0 }}
+            </span>
+          </div>
+          <p class="mt-5 text-3xl font-black tabular-nums" :class="alerts.import.problem_imports_24h ? 'text-[#D72821]' : 'text-slate-900'">{{ alerts.import.problem_imports_24h || 0 }}</p>
+          <p class="text-xs font-semibold text-slate-500">failed or partial files in the last 24h</p>
+          <dl class="mt-4 divide-y divide-slate-200 text-xs">
+            <div class="flex justify-between gap-3 py-2"><dt class="text-slate-500">Last file imported</dt><dd class="font-bold text-slate-800 tabular-nums">{{ formatDateTime(alerts.import.last_import) }}</dd></div>
+            <div class="flex justify-between gap-3 py-2"><dt class="text-slate-500">Latest call in data</dt><dd class="font-bold text-slate-800 tabular-nums">{{ formatDateTime(alerts.import.last_call) }}</dd></div>
+          </dl>
+          <router-link to="/import-monitor" class="mt-auto pt-4 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">Open Import Monitor</router-link>
+        </div>
+
+        <!-- PIN yang sedang diblokir -->
+        <div class="rounded-[2rem] border border-slate-200 bg-slate-50/70 p-6 flex flex-col">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-2xl bg-[#D72821]/10 text-[#D72821] flex items-center justify-center"><Lock class="w-5 h-5" /></span>
+              <p class="text-sm font-black text-slate-800">Blocked PINs</p>
+            </div>
+            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider" :class="alerts.limited_pins.length ? 'bg-[#D72821]/10 text-[#D72821]' : 'bg-emerald-50 text-emerald-700'">
+              <component :is="alerts.limited_pins.length ? AlertTriangle : CheckCircle2" class="w-3 h-3" />{{ alerts.limited_pins.length }}
+            </span>
+          </div>
+          <p class="mt-5 text-3xl font-black tabular-nums" :class="alerts.limited_pins.length ? 'text-[#D72821]' : 'text-slate-900'">{{ alerts.limited_pins.length }}</p>
+          <p class="text-xs font-semibold text-slate-500">PINs blocked right now</p>
+          <ul v-if="alerts.limited_pins.length" class="mt-4 divide-y divide-slate-200 text-xs">
+            <li v-for="p in alerts.limited_pins.slice(0, 3)" :key="p.pin" class="py-2">
+              <div class="flex justify-between gap-3">
+                <span class="font-bold text-slate-800 truncate">PIN {{ p.pin }}<span v-if="p.description" class="font-semibold text-slate-500"> · {{ p.description }}</span></span>
+                <span class="shrink-0 text-slate-500 tabular-nums">{{ formatDateShort(p.since) }}</span>
+              </div>
+              <p class="text-slate-500 truncate">{{ p.department }} · {{ p.limit_reason === 'user' ? 'user quota used up' : 'department budget used up' }}</p>
+            </li>
+          </ul>
+          <router-link to="/department-profiles" class="mt-auto pt-4 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">
+            Open Dept Profiles<span v-if="alerts.limited_pins.length > 3"> (+{{ alerts.limited_pins.length - 3 }} more)</span>
+          </router-link>
+        </div>
+
+        <!-- Saldo sementara (top up) bulan ini -->
+        <div class="rounded-[2rem] border border-slate-200 bg-slate-50/70 p-6 flex flex-col">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-2xl bg-[#D72821]/10 text-[#D72821] flex items-center justify-center"><Wallet class="w-5 h-5" /></span>
+              <p class="text-sm font-black text-slate-800">Temporary balance</p>
+            </div>
+            <span class="rounded-full bg-slate-200/70 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-600">{{ topupDepts.length }}</span>
+          </div>
+          <p class="mt-5 text-3xl font-black text-slate-900 tabular-nums">{{ rp(topupTotal) }}</p>
+          <p class="text-xs font-semibold text-slate-500">added this month, expires at month end</p>
+          <ul v-if="topupDepts.length" class="mt-4 space-y-3 text-xs">
+            <li v-for="d in topupDepts.slice(0, 3)" :key="d.id">
+              <div class="flex justify-between gap-3">
+                <span class="font-bold text-slate-800 truncate">{{ d.name }}</span>
+                <span class="shrink-0 text-slate-500 tabular-nums">{{ rp(d.topup_used) }} of {{ rp(d.topup_total) }}</span>
+              </div>
+              <div class="mt-1.5 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                <div class="h-full rounded-full bg-[#D72821]" :style="{ width: `${Math.min(100, (d.topup_used / d.topup_total) * 100)}%` }"></div>
+              </div>
+            </li>
+          </ul>
+          <router-link to="/department-profiles" class="mt-auto pt-4 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">Open Dept Profiles</router-link>
+        </div>
+      </div>
+    </div>
     <!-- Budget departemen bulan berjalan, sumber yang sama dengan Dept Profiles -->
     <div v-if="budgetDepts.length" class="glass p-8 rounded-[3rem]">
       <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -34,245 +112,124 @@
       </div>
     </div>
 
-    <!-- Middle Section -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-      <!-- Utilization Chart -->
-      <div class="lg:col-span-2 glass p-8 rounded-[3rem] flex flex-col h-[500px]">
-        <div class="mb-10">
-          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Call volume trends for the last 7 days</h4>
-        </div>
-        <div v-if="utilization.length === 0" class="flex-1 flex items-center justify-center text-slate-500 italic text-xs">
-          No calls in the selected period
-        </div>
-        <div v-else class="flex-1 flex items-end justify-between gap-4 px-4 mb-4">
-          <div v-for="(d, i) in utilization" :key="i" class="flex-1 group h-full flex flex-col justify-end">
-            <div class="relative w-full flex flex-col justify-end animate-fade-in" :style="{ height: `${(d.total_calls / maxCalls) * 100}%` }">
-              <div class="absolute -top-8 left-1/2 -translate-x-1/2 bg-[#D72821] text-white text-[10px] px-2.5 py-1 rounded-lg font-black tracking-tight shadow-lg whitespace-nowrap border border-white/10 transition-all duration-300 group-hover:scale-110 z-10">
-                {{ d.total_calls }} Calls
-              </div>
-              <div class="bg-[#D72821]/20 group-hover:bg-[#D72821] transition-all duration-300 rounded-t-xl w-full h-full min-h-[6px]"></div>
-            </div>
-            <p class="text-[9px] text-slate-500 mt-4 text-center font-bold uppercase tracking-tighter">{{ formatDateShort(d.date) }}</p>
+      <!-- Biaya per jam (1 & 3 hari) atau per hari (seminggu & sebulan) sampai hari ini -->
+      <div class="lg:col-span-2 glass p-8 rounded-[3rem] flex flex-col">
+        <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h4 class="text-xl font-black text-[#D72821] tracking-tight">Cost trend</h4>
+            <p class="mt-1 text-xs text-slate-500 tabular-nums">{{ rp(trend.total) }} {{ trend.label }}</p>
           </div>
+          <div class="flex gap-1.5" role="group" aria-label="Time range">
+            <button v-for="r in RANGES" :key="r.days" type="button" @click="range = r.days" :aria-pressed="range === r.days"
+              class="px-3 h-8 rounded-xl text-[11px] font-black transition-all"
+              :class="range === r.days ? 'bg-[#D72821] text-white shadow-md shadow-[#D72821]/20' : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-400'">{{ r.label }}</button>
+          </div>
+        </div>
+        <div class="flex-1 min-h-[260px] flex gap-3">
+          <div class="relative w-14 shrink-0">
+            <span v-for="t in trend.ticks" :key="t" class="absolute right-0 translate-y-1/2 text-[10px] font-semibold text-slate-400 tabular-nums" :style="{ bottom: `${(t / trend.max) * 100}%` }">{{ compactRp(t) }}</span>
+          </div>
+          <div class="relative flex-1 cursor-crosshair" role="img" :aria-label="`Cost ${trend.label}: ${rp(trend.total)}`"
+            @mousemove="onTrendMove" @mouseleave="hoverIdx = null">
+            <div v-for="t in trend.ticks" :key="'g' + t" class="absolute inset-x-0 border-t" :class="t === 0 ? 'border-slate-300' : 'border-slate-100'" :style="{ bottom: `${(t / trend.max) * 100}%` }"></div>
+            <svg class="absolute inset-0 w-full h-full overflow-visible pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path v-if="trend.area" :d="trend.area" fill="#D72821" fill-opacity="0.08" />
+              <polyline :points="trend.points" fill="none" stroke="#D72821" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+            </svg>
+            <template v-if="hovered">
+              <div class="absolute inset-y-0 border-l border-dashed border-slate-400 pointer-events-none" :style="{ left: `${trend.x(hoverIdx)}%` }"></div>
+              <span class="absolute w-2.5 h-2.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-[#D72821] ring-2 ring-white pointer-events-none" :style="{ left: `${trend.x(hoverIdx)}%`, bottom: `${(hovered.cost / trend.max) * 100}%` }"></span>
+              <div class="absolute top-0 z-10 whitespace-nowrap rounded-xl bg-slate-900 px-3 py-2 text-[11px] text-white shadow-lg tabular-nums pointer-events-none"
+                :class="hoverIdx > trend.slots.length / 2 ? '-translate-x-full -ml-3' : 'ml-3'" :style="{ left: `${trend.x(hoverIdx)}%` }">
+                {{ hovered.full }}: <span class="font-bold">{{ rp(hovered.cost) }}</span>
+              </div>
+            </template>
+          </div>
+        </div>
+        <div class="relative h-4 mt-2 ml-[68px]">
+          <span v-for="i in trend.tickIdx" :key="i" class="absolute -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ left: `${trend.x(i)}%` }">{{ trend.slots[i].short }}</span>
         </div>
       </div>
 
-      <!-- Long Duration Calls (Animated & Fading Style) -->
-      <div class="glass p-8 rounded-[3rem] flex flex-col h-[500px] relative overflow-hidden group">
-        <div class="mb-8">
-          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Long call durations</h4>
-        </div>
-        
-        <!-- Scroll Container with Fading Bottom -->
-        <div class="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-4 pb-20 scroll-mask relative">
-          <div v-if="longCalls.length === 0" class="h-full flex flex-col items-center justify-center text-slate-500 italic">
-            <ShieldCheck class="w-12 h-12 mb-4 opacity-10" />
-            <p class="text-xs">No long calls detected</p>
-          </div>
-          
-          <div v-for="(alert, idx) in longCalls" :key="alert.id" 
-            class="p-6 rounded-[2rem] bg-white dark:bg-white/[0.02] border-2 border-[#D72821]/20 hover:border-[#D72821] transition-all animate-slide-up"
-            :style="{ animationDelay: `${idx * 150}ms` }"
-          >
-            <div class="flex items-center gap-4 mb-5">
-              <div class="w-12 h-12 rounded-2xl bg-[#D72821] flex items-center justify-center text-white shadow-lg shadow-[#D72821]/20">
-                <Clock class="w-6 h-6" />
-              </div>
-              <div class="min-w-0">
-                <p class="text-base font-black text-[#D72821] leading-tight truncate">
-                  {{ alert.user?.name || 'Unknown User' }}
-                </p>
-                <p class="text-[11px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">EXT: {{ alert.caller_extension }}</p>
-              </div>
-            </div>
-            
-            <div class="grid grid-cols-2 gap-6 py-4 border-t border-[#D72821]/10 mb-3">
-              <div class="min-w-0">
-                <p class="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase mb-1">Destination</p>
-                <p v-if="alert.destination_name" class="text-xs font-black text-[#D72821] truncate mb-0.5">
-                  {{ alert.destination_name }}
-                </p>
-                <p class="truncate" :class="alert.destination_name ? 'text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400' : 'text-sm font-black text-[#D72821]'">
-                  {{ alert.destination_number }}
-                </p>
-              </div>
-              <div class="text-right shrink-0">
-                <p class="text-[9px] font-black text-slate-600 dark:text-slate-400 uppercase mb-1">Duration</p>
-                <p class="text-sm font-black text-[#D72821]">{{ alert.duration_formatted }}</p>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between text-[10px] bg-slate-50 dark:bg-white/[0.02] p-3 rounded-2xl border border-[#D72821]/10">              
-              <div class="flex items-center gap-1.5" title="Start Call (Dialing Time)">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                <span class="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight">Start:</span>
-                <span class="font-black text-[#D72821]">{{ alert.timeline?.dial_time ? formatTime(alert.timeline.dial_time) : formatTime(alert.normalized_time) }}</span>
-              </div>
-              
-              <div class="text-slate-300 font-bold">→</div>
-              
-              <div class="flex items-center gap-1.5" title="End Call (Disconnect Time)">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                <span class="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight">End:</span>
-                <span class="font-black text-[#D72821]">{{ alert.timeline?.disconnect_time ? formatTime(alert.timeline.disconnect_time) : formatTime(alert.normalized_time) }}</span>
-              </div>
+      <!-- Biaya per jenis panggilan bulan ini; warna tetap per jenis -->
+      <div class="glass p-8 rounded-[3rem] flex flex-col">
+        <h4 class="text-xl font-black text-[#D72821] tracking-tight mb-6">Cost by call type this month</h4>
+        <p v-if="!callTypes.length" class="py-12 text-center text-slate-500 italic text-xs">No calls this month</p>
+        <template v-else>
+          <div class="relative mx-auto w-56 h-56">
+            <svg viewBox="0 0 42 42" class="w-full h-full -rotate-90">
+              <circle v-if="!donut.length" cx="21" cy="21" r="15.9155" fill="none" stroke="#e2e8f0" stroke-width="4" />
+              <circle v-for="s in donut" :key="s.name" cx="21" cy="21" r="15.9155" fill="none" :stroke="s.color" stroke-width="4"
+                :stroke-dasharray="`${s.len} ${100 - s.len}`" :stroke-dashoffset="-s.offset"
+                class="transition-opacity cursor-pointer" :class="activeType && activeType !== s.name ? 'opacity-25' : ''"
+                @mouseenter="activeType = s.name" @mouseleave="activeType = null" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-10 text-center pointer-events-none">
+              <p class="text-[10px] font-bold uppercase tracking-widest text-slate-500">{{ activeRow ? activeRow.name : 'Total' }}</p>
+              <p class="text-base font-black text-slate-900 tabular-nums">{{ rp(activeRow ? activeRow.cost : callTypeTotal) }}</p>
+              <p class="text-[11px] text-slate-500 tabular-nums">{{ (activeRow ? activeRow.calls : callTypes.reduce((n, t) => n + t.calls, 0)).toLocaleString() }} calls<template v-if="activeRow"> · {{ activeRow.share }}%</template></p>
             </div>
           </div>
-        </div>
+          <ul class="mt-6 space-y-1">
+            <li v-for="t in callTypes" :key="t.name" class="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs transition-colors"
+              :class="activeType === t.name ? 'bg-slate-100' : ''" @mouseenter="activeType = t.name" @mouseleave="activeType = null">
+              <span class="flex items-center gap-2 font-bold text-slate-800"><span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: t.color }"></span>{{ t.name }}</span>
+              <span class="shrink-0 text-slate-500 tabular-nums"><span class="font-bold text-slate-800">{{ rp(t.cost) }}</span> · {{ t.share }}%</span>
+            </li>
+          </ul>
+        </template>
       </div>
     </div>
 
-    <!-- Bottom Section -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-      <!-- Live Stream -->
-      <div class="lg:col-span-2 glass rounded-[3rem] overflow-hidden flex flex-col">
-        <div class="p-8 border-b border-white/5 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <h4 class="text-xl font-black text-[#D72821] tracking-tight">Monitoring latest 20 activities</h4>
-          </div>
-          <div class="relative w-64">
-            <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-3 h-3 text-[#D72821]" />
-            <input v-model="searchQuery" type="text" placeholder="Filter activity..." class="w-full bg-white dark:bg-white/5 border border-[#D72821]/30 dark:border-white/10 rounded-xl py-2 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:border-[#D72821] transition-all shadow-sm" />
-          </div>
-        </div>
-        <div class="overflow-x-auto flex-1">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-slate-50 dark:bg-white/[0.02] text-[10px] text-slate-600 dark:text-slate-400 uppercase tracking-widest">
-              <tr>
-                <th class="p-4 pl-8 w-12">#</th>
-                <th class="p-4">Time (Start / End)</th>
-                <th class="p-4">User / Extension</th>
-                <th class="p-4 text-center">Type</th>
-                <th class="p-4 text-center">Duration</th>
-                <th class="p-4 text-right pr-8">Cost</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200 dark:divide-white/5">
-              
-              <tr v-for="(call, index) in paginatedCalls" :key="call.id" class="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all group">
-                
-                <td class="p-4 pl-8 text-slate-500 font-mono text-[10px]">
-                  {{ (currentPage - 1) * itemsPerPage + index + 1 }}
-                </td>
-                
-                <td class="p-4">
-                  
-                  <div class="flex items-center gap-1.5 mb-1" title="Start Call (Dialing Time)">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                    <div class="text-[11px] font-bold text-[#D72821]">
-                      {{ call.timeline?.dial_time ? formatTime(call.timeline.dial_time) : formatTime(call.normalized_time) }}
-                    </div>
-                    <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
-                      Start
-                    </div>
-                  </div>
-                  
-                  
-                  <div class="flex items-center gap-1.5" title="End Call (Disconnect Time)">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#D72821] shrink-0"></span>
-                    <div class="text-[11px] font-bold text-[#D72821]">
-                      {{ call.timeline?.disconnect_time ? formatTime(call.timeline.disconnect_time) : formatTime(call.normalized_time) }}
-                    </div>
-                    <div class="text-[8px] text-slate-600 dark:text-slate-400 uppercase font-mono font-black tracking-tighter">
-                      End
-                    </div>
-                  </div>
-                  
-                  
-                  <div class="text-[10px] text-slate-500 font-black uppercase tracking-widest mt-1.5 pl-3">
-                    {{ formatDateShort(call.normalized_time) }}
-                  </div>
-                </td>
-                
-                <td class="p-4">
-                  <div class="flex items-center gap-4">
-                    
-                    <div class="w-10 h-10 shrink-0 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18] group-hover:bg-[#D72821] group-hover:text-white transition-all shadow-sm">
-                      {{ (call.user?.name || call.caller_extension).substring(0, 1).toUpperCase() }}
-                    </div>
-                    <div class="min-w-0">
-                      
-                      <div class="text-sm font-black text-[#D72821] truncate mb-0.5">{{ call.user?.name || 'Unknown User' }}</div>
-                      
-                      <div class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
-                        <span class="text-[9px] font-black text-slate-600 dark:text-slate-400 tracking-tighter uppercase">EXT: {{ call.caller_extension }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                
-                <td class="p-4 text-center">
-                  <span class="px-2 py-0.5 rounded-lg text-[9px] font-bold bg-[#D72821]/10 text-[#B91D18] uppercase border border-[#D72821]/10">
-                    {{ call.call_type }}
-                  </span>
-                </td>
-                
-                <td class="p-4 text-center">
-                  <div class="text-xs font-black text-[#D72821]">
-                    {{ Math.floor(call.duration / 60) }}m {{ call.duration % 60 }}s
-                  </div>
-                  <div class="text-[10px] text-slate-600 dark:text-slate-400 font-bold uppercase tracking-tight mt-0.5">
-                    {{ call.duration }} sec
-                  </div>
-                </td>
-                
-                <td class="p-4 text-right pr-8 font-black text-[#D72821]">
-                  Rp {{ parseFloat(call.cost).toLocaleString() }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        
-        <div class="p-6 border-t border-slate-100 dark:border-white/5 flex justify-between items-center bg-slate-50/50 dark:bg-white/[0.01]">
-          <span class="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">
-            Page {{ currentPage }} of {{ totalPages }}
-          </span>
-          <div class="flex gap-2">
-            <button 
-              @click="currentPage--" 
-              :disabled="currentPage === 1"
-              class="p-2.5 rounded-xl bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all shadow-md shadow-[#D72821]/15 flex items-center justify-center border border-transparent"
-            >
-              <ChevronLeft class="w-4 h-4" />
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <!-- Top Callers: bar dibandingkan dengan pemakai #1; klik baris untuk rincian panggilan -->
+      <div class="glass p-8 rounded-[3rem]">
+        <h4 class="text-xl font-black text-[#D72821] tracking-tight">Highest usage this month</h4>
+        <p class="mt-1 mb-6 text-xs text-slate-500">Total cost per PIN or extension. Click a row to see its calls.</p>
+        <p v-if="topCallers.length === 0" class="py-12 text-center text-slate-500 italic text-xs">No usage this month</p>
+        <ul v-else class="space-y-1">
+          <li v-for="(caller, i) in topCallers" :key="caller.key || i">
+            <button type="button" @click="openSpenderModal(caller)"
+              class="group w-full flex items-center gap-4 rounded-2xl px-3 py-2.5 text-left text-xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D72821]/40">
+              <span class="w-6 shrink-0 text-center font-black tabular-nums" :class="i < 3 ? 'text-[#D72821]' : 'text-slate-400'">{{ i + 1 }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex justify-between gap-3">
+                  <span class="font-bold text-slate-800 truncate">{{ spenderName(caller) }}<span class="font-semibold text-slate-500"> · {{ caller.department || 'No department' }}</span></span>
+                  <span class="shrink-0 font-black text-slate-900 tabular-nums">{{ rp(parseFloat(caller.total_cost)) }}</span>
+                </span>
+                <span class="mt-1.5 block h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                  <span class="block h-full rounded-full bg-[#D72821]" :class="i < 3 ? '' : 'opacity-50'" :style="{ width: `${(parseFloat(caller.total_cost) / topCallerMax) * 100}%` }"></span>
+                </span>
+                <span class="mt-1 block text-slate-500 tabular-nums">{{ parseInt(caller.total_calls, 10).toLocaleString() }} calls<template v-if="totals.all_cost"> · {{ Math.round((parseFloat(caller.total_cost) / totals.all_cost) * 100) }}% of this month's cost</template></span>
+              </span>
+              <ChevronRight class="w-4 h-4 shrink-0 text-slate-400 transition-colors group-hover:text-[#D72821]" />
             </button>
-            <button 
-              @click="currentPage++" 
-              :disabled="currentPage >= totalPages"
-              class="p-2.5 rounded-xl bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all shadow-md shadow-[#D72821]/15 flex items-center justify-center border border-transparent"
-            >
-              <ChevronRight class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+          </li>
+        </ul>
       </div>
 
-      <!-- Top Callers -->
+      <!-- PIN yang pemakaiannya sudah >= 80% kuota user; diblokir otomatis saat 100% -->
       <div class="glass p-8 rounded-[3rem]">
-        <div class="mb-8">
-          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Highest usage this month</h4>
-        </div>
-        <div v-if="topCallers.length === 0" class="py-12 text-center text-slate-500 italic text-xs">
-          No usage in the selected period
-        </div>
-        <div v-else class="space-y-4">
-          <!-- Setiap baris top spender dapat diklik untuk memunculkan modal rincian panggilan -->
-          <div v-for="(caller, i) in topCallers" :key="i" 
-            @click="openSpenderModal(caller)"
-            class="flex items-center justify-between p-4 bg-white/5 dark:bg-white/[0.03] rounded-[2rem] border-2 border-[#D72821]/20 hover:border-[#D72821] hover:scale-[1.02] active:scale-[0.98] cursor-pointer transition-all">
-            <div class="flex items-center gap-4">
-              <div class="w-10 h-10 rounded-2xl bg-[#D72821]/10 flex items-center justify-center text-xs font-black text-[#B91D18]">#{{ i+1 }}</div>
-              <div>
-                <p class="text-xs font-black text-[#D72821]">{{ spenderName(caller) }}</p>
-                <p class="text-[9px] text-slate-500 uppercase tracking-widest font-bold">{{ caller.department || 'NO DEPT' }}</p>
+        <h4 class="text-xl font-black text-[#D72821] tracking-tight">PINs near their quota</h4>
+        <p class="mt-1 mb-6 text-xs text-slate-500">80% or more of the monthly user quota used. A PIN is blocked at 100%. · <router-link to="/department-profiles" class="font-bold text-[#D72821] hover:underline">Open Dept Profiles</router-link></p>
+        <p v-if="!nearQuota.length" class="py-12 flex items-center justify-center gap-2 text-xs font-bold text-emerald-700"><CheckCircle2 class="w-4 h-4" />No PIN is near its quota</p>
+        <ul v-else class="space-y-5">
+          <li v-for="(p, i) in nearQuota.slice(0, 8)" :key="p.pin" class="flex items-center gap-4 text-xs">
+            <span class="w-6 shrink-0 text-center font-black tabular-nums" :class="p.pct >= 100 ? 'text-[#D72821]' : 'text-amber-700'">{{ i + 1 }}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex justify-between gap-3">
+                <span class="font-bold text-slate-800 truncate">{{ p.name || `PIN ${p.pin}` }}<span class="font-semibold text-slate-500"> · {{ p.department }}</span></span>
+                <span class="shrink-0 font-black tabular-nums" :class="p.pct >= 100 ? 'text-[#D72821]' : 'text-amber-700'">{{ p.pct }}%</span>
               </div>
+              <div class="mt-1.5 h-2 rounded-full bg-slate-200 overflow-hidden" role="progressbar" :aria-valuenow="Math.min(100, p.pct)" aria-valuemin="0" aria-valuemax="100" :aria-label="`PIN ${p.pin} quota used`">
+                <div class="h-full rounded-full" :class="p.pct >= 100 ? 'bg-[#D72821]' : 'bg-amber-500'" :style="{ width: `${Math.min(100, p.pct)}%` }"></div>
+              </div>
+              <p class="mt-1 text-slate-500 tabular-nums">PIN {{ p.pin }} · {{ rp(p.used) }} of {{ rp(p.user_quota) }} · {{ p.used >= p.user_quota ? 'quota reached' : `${rp(p.user_quota - p.used)} left` }}</p>
             </div>
-            <div class="text-right">
-              <p class="text-xs font-black text-[#D72821]">Rp {{ parseFloat(caller.total_cost).toLocaleString() }}</p>
-            </div>
-          </div>
-        </div>
+          </li>
+        </ul>
+        <p v-if="nearQuota.length > 8" class="mt-4 text-[11px] font-semibold text-slate-500">+{{ nearQuota.length - 8 }} more PINs in Dept Profiles</p>
       </div>
     </div>
 
@@ -471,33 +428,46 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
-import { Search, AlertTriangle, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X, PhoneCall } from 'lucide-vue-next';
+import { Search, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, X, Database, Lock, Wallet } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store } from '../../store/billingStore';
 import './Dashboard.css';
 
-const recentCalls = ref([]);
-const abnormalCalls = ref([]);
-const longCalls = ref([]);
+// Dashboard selalu bulan berjalan, tidak ikut filter periode di Cost Analytics
+const now = new Date();
+const curMonth = now.getMonth() + 1;
+const curYear = now.getFullYear();
+const today = now.getDate();
+const monthQuery = (m, y) => `startMonth=${m}&startYear=${y}&endMonth=${m}&endYear=${y}`;
+// Dari awal bulan ke-n sebelum bulan ini sampai akhir bulan ini; 2 bulan selalu cukup untuk 30 hari ke belakang
+const sinceQuery = (n) => {
+  const d = new Date(curYear, curMonth - 1 - n, 1);
+  return `startMonth=${d.getMonth() + 1}&startYear=${d.getFullYear()}&endMonth=${curMonth}&endYear=${curYear}`;
+};
+
 const topCallers = ref([]);
-const stats = ref({ total_today: 0, success_rate: 0, abnormal_today: 0 });
+const alerts = ref({ limited_pins: [], near_quota: [], import: {} });
+const nearQuota = computed(() => alerts.value.near_quota.map(p => ({ ...p, pct: Math.floor((p.used / p.user_quota) * 100) })));
+const totals = ref({ budget: 0, usage: 0, all_cost: 0 });
+const dailyCost = ref([]);
+const hourlyCost = ref([]);
+const callTypeRows = ref([]);
 
 // Departemen yang punya budget bulan ini, paling banyak terpakai dulu
 const budgetDepts = ref([]);
+const topupDepts = ref([]);
 const usedPct = (d) => Math.round((d.usage / d.budget) * 100);
 const isLow = (d) => d.remaining <= d.alert_threshold;
 const fetchBudgets = async () => {
   try {
-    const all = (await axios.get('/master/department-profiles')).data.data;
-    budgetDepts.value = all.filter(d => d.budget > 0).sort((a, b) => usedPct(b) - usedPct(a));
+    const res = (await axios.get('/master/department-profiles')).data;
+    budgetDepts.value = res.data.filter(d => d.budget > 0).sort((a, b) => usedPct(b) - usedPct(a));
+    topupDepts.value = res.data.filter(d => d.topup_total > 0);
+    totals.value = res.totals;
   } catch { budgetDepts.value = []; } // panel disembunyikan bila gagal, dashboard lain tetap jalan
 };
 const spenderName = (s) => s.name || (s.pin ? `PIN ${s.pin}` : `Ext ${s.caller_extension || '-'}`);
-const utilization = ref([]);
 
-const searchQuery = ref('');
-const currentPage = ref(1);
-const itemsPerPage = 10;
 let refreshInterval;
 
 
@@ -577,7 +547,7 @@ const openSpenderModal = async (spender) => {
   
   try {
     // key = 'pin:<pin>' atau 'ext:<ekstensi>' (panggilan tanpa PIN)
-    const response = await axios.get(`/reports/user-calls/${encodeURIComponent(spender.key)}?month=${store.startMonth}&year=${store.startYear}`);
+    const response = await axios.get(`/reports/user-calls/${encodeURIComponent(spender.key)}?month=${curMonth}&year=${curYear}`);
     
     // Menyimpan data riwayat panggilan yang dikembalikan oleh server
     spenderCalls.value = response.data.data;
@@ -612,72 +582,125 @@ watch(modalSearchQuery, () => {
   modalCurrentPage.value = 1;
 });
 
-const formatFullTime = (isoString) => {
-  if (!isoString) return '--:--:--';
-  return new Date(isoString).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const rp = (n) => `Rp ${Math.round(n).toLocaleString()}`;
+
+const kpiCards = computed(() => {
+  const { budget, usage, all_cost } = totals.value;
+  const atThreshold = budgetDepts.value.filter(isLow).length;
+  return [
+    { label: 'Cost this month', value: rp(all_cost), note: `${rp(usage)} counted against budgets` },
+    { label: 'Budget used', value: budget ? `${Math.round((usage / budget) * 100)}%` : '-', note: budget ? `${rp(usage)} of ${rp(budget)}` : 'No department budgets set' },
+    { label: 'Blocked PINs', value: alerts.value.limited_pins.length, note: `${atThreshold} department(s) at alert threshold` }
+  ];
+});
+
+const compactRp = (n) => `Rp ${new Intl.NumberFormat('en', { notation: 'compact' }).format(n)}`;
+// Langkah sumbu Y yang bulat (1/2/2.5/5 x 10^n) supaya label grid mudah dibaca
+const niceStep = (v) => {
+  if (v <= 0) return 1000;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= v);
+};
+// Rentang dihitung mundur dari hari ini; 1 & 3 hari per jam, sisanya per hari
+const RANGES = [{ days: 1, label: '1 day' }, { days: 3, label: '3 days' }, { days: 7, label: '1 week' }, { days: 30, label: '1 month' }];
+const range = ref(7);
+const pad = (n) => String(n).padStart(2, '0');
+const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const trend = computed(() => {
+  const days = range.value;
+  const hourly = days <= 3;
+  const cost = new Map((hourly ? hourlyCost.value : dailyCost.value).map(r => [String(r.date).slice(0, hourly ? 13 : 10), parseFloat(r.total_cost) || 0]));
+  const nowHour = new Date().getHours();
+  const slots = [];
+  for (let d = days - 1; d >= 0; d--) {
+    const date = new Date(curYear, curMonth - 1, today - d);
+    const dayShort = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+    if (!hourly) {
+      slots.push({ cost: cost.get(dateKey(date)) || 0, short: dayShort, full: date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) });
+      continue;
+    }
+    for (let h = 0; h < 24; h++) {
+      const future = d === 0 && h > nowHour;
+      slots.push({
+        cost: future ? null : cost.get(`${dateKey(date)} ${pad(h)}`) || 0,
+        short: days === 1 ? `${pad(h)}:00` : h === 0 ? dayShort : `${pad(h)}:00`,
+        full: `${dayShort} ${pad(h)}:00`
+      });
+    }
+  }
+  const step = niceStep(Math.max(0, ...slots.map(s => s.cost || 0)) / 4);
+  const max = step * 4;
+  const x = (i) => (i / (slots.length - 1)) * 100;
+  const pts = slots.map((s, i) => (s.cost === null ? null : `${x(i)},${100 - (s.cost / max) * 100}`)).filter(Boolean);
+  const last = pts.length - 1;
+  // Label sumbu X: 1 hari tiap 3 jam, 3 hari tiap 12 jam, seminggu tiap hari, sebulan tiap 5 hari
+  const every = { 1: 3, 3: 12, 7: 1, 30: 5 }[days];
+  return {
+    slots, max, x,
+    total: Math.round(slots.reduce((s, v) => s + (v.cost || 0), 0)),
+    label: days === 1 ? 'today' : `in the last ${RANGES.find(r => r.days === days).label.replace(/^1 /, '')}`,
+    ticks: [0, step, step * 2, step * 3, max],
+    points: pts.join(' '),
+    area: `M ${x(0)},100 L ${pts.join(' L ')} L ${x(last)},100 Z`,
+    tickIdx: slots.map((_, i) => i).filter(i => (days === 30 ? (slots.length - 1 - i) % every === 0 : i % every === 0))
+  };
+});
+const hoverIdx = ref(null);
+const hovered = computed(() => {
+  const s = trend.value.slots[hoverIdx.value];
+  return s && s.cost !== null ? s : null;
+});
+// Titik terdekat dari posisi kursor
+const onTrendMove = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const n = trend.value.slots.length;
+  hoverIdx.value = Math.min(n - 1, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * (n - 1))));
 };
 
-const kpiCards = computed(() => [
-  { label: 'Total Calls Today', value: stats.value.total_today },
-  { label: 'Success Rate Today', value: `${stats.value.success_rate}%` },
-  { label: 'Abnormal Calls Today', value: stats.value.abnormal_today },
-  { label: 'Est. Cost Today', value: `Rp ${(stats.value.total_cost || 0).toLocaleString()}` }
-]);
-
-const maxCalls = computed(() => {
-  if (!utilization.value.length) return 1;
-  return Math.max(...utilization.value.map(d => parseInt(d.total_calls) || 0), 1);
+// Warna tetap per jenis panggilan (urutan ini juga urutan irisan) supaya warna tidak berubah saat datanya berubah
+const TYPE_COLORS = { SLI: '#D72821', 'Mobile Phone': '#257de0', SLJJ: '#f2a600', Local: '#00b894', Internal: '#6a4ce2' };
+const TYPE_ORDER = Object.keys(TYPE_COLORS);
+const activeType = ref(null);
+const callTypes = computed(() => {
+  const rows = callTypeRows.value.map(r => ({ name: r.call_type || 'Unclassified', cost: Math.round(parseFloat(r.total_cost) || 0), calls: parseInt(r.total_calls, 10) || 0 }));
+  const total = rows.reduce((s, r) => s + r.cost, 0);
+  const rank = (name) => (TYPE_ORDER.includes(name) ? TYPE_ORDER.indexOf(name) : TYPE_ORDER.length);
+  return rows
+    .map(r => ({ ...r, color: TYPE_COLORS[r.name] || '#94a3b8', share: total ? Math.round((r.cost / total) * 100) : 0, frac: total ? r.cost / total : 0 }))
+    .sort((a, b) => rank(a.name) - rank(b.name) || b.cost - a.cost);
 });
-
-const filteredCalls = computed(() => {
-  if (!searchQuery.value) return recentCalls.value;
-  const q = searchQuery.value.toLowerCase();
-  return recentCalls.value.filter(call => 
-    call.caller_extension.toLowerCase().includes(q) || 
-    (call.user?.name || '').toLowerCase().includes(q)
-  );
+const callTypeTotal = computed(() => callTypes.value.reduce((s, t) => s + t.cost, 0));
+const activeRow = computed(() => callTypes.value.find(t => t.name === activeType.value) || null);
+// Irisan donut pada lingkaran keliling 100; celah tipis antar irisan bila lebih dari satu
+const donut = computed(() => {
+  const slices = callTypes.value.filter(t => t.frac > 0);
+  const gap = slices.length > 1 ? 0.6 : 0;
+  let offset = 0;
+  return slices.map(t => {
+    const s = { name: t.name, color: t.color, offset, len: Math.max(0.1, t.frac * 100 - gap) };
+    offset += t.frac * 100;
+    return s;
+  });
 });
-
-const totalPages = computed(() => Math.ceil(filteredCalls.value.length / itemsPerPage) || 1);
-const paginatedCalls = computed(() => {
-  const start = (currentPage.value - 1) * itemsPerPage;
-  return filteredCalls.value.slice(start, start + itemsPerPage);
-});
+const topCallerMax = computed(() => Math.max(1, ...topCallers.value.map(c => parseFloat(c.total_cost) || 0)));
+const topupTotal = computed(() => topupDepts.value.reduce((s, d) => s + d.topup_total, 0));
 
 const fetchDashboardData = async () => {
   fetchBudgets();
   try {
-    // Memanggil berbagai endpoint API secara paralel menggunakan Promise.all untuk efisiensi performa maksimum
-    const [s, r, u, a, tc, lc] = await Promise.all([
-      // Mengambil data ringkasan KPI (Total Calls, Success Rate, Abnormal Calls, Est. Cost)
-      axios.get('/reports/dashboard-stats'),
-      
-      // Mengambil 20 aktivitas panggilan terbaru
-      axios.get('/reports/recent-calls'),
-      
-      // Mengambil trend volume panggilan harian (utilization) difilter berdasarkan bulan dan tahun dari store
-      axios.get(`/reports/utilization?startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`),
-      
-      // Mengambil data 5 panggilan abnormal/gagal terbaru
-      axios.get('/reports/abnormal-calls?limit=5'),
-      
-      // Mengambil data top 10 pengeluaran biaya panggilan berdasarkan filter bulan dan tahun dari store
-      axios.get(`/reports/top-callers?limit=10&startMonth=${store.startMonth}&startYear=${store.startYear}&endMonth=${store.endMonth}&endYear=${store.endYear}`),
-      
-      // Mengambil data 5 panggilan terlama (durasi lebih dari 5 menit)
-      axios.get('/reports/long-calls?limit=5')
+    const [al, dc, hc, ct, tc] = await Promise.all([
+      axios.get('/reports/dashboard-alerts'),
+      axios.get(`/reports/utilization?${sinceQuery(2)}`),
+      axios.get(`/reports/utilization?interval=hour&${sinceQuery(1)}`),
+      axios.get(`/reports/summary?${monthQuery(curMonth, curYear)}`),
+      axios.get(`/reports/top-callers?limit=10&${monthQuery(curMonth, curYear)}`)
     ]);
-    
-    // Menyimpan data hasil query API ke dalam ref reactive masing-masing
-    stats.value = s.data.data;
-    recentCalls.value = r.data.data;
-    // Mengambil 7 hari terakhir dari trend penggunaan untuk visualisasi grafik harian
-    utilization.value = u.data.data.slice(-7);
-    abnormalCalls.value = a.data.data;
+    alerts.value = al.data.data;
+    dailyCost.value = dc.data.data;
+    hourlyCost.value = hc.data.data;
+    callTypeRows.value = ct.data.data;
     topCallers.value = tc.data.data;
-    longCalls.value = lc.data.data;
   } catch (err) {
-    // Log error jika salah satu pemanggilan API mengalami kegagalan
     console.error('Failed to fetch dashboard data', err);
   }
 };
@@ -692,6 +715,8 @@ const formatDateShort = (isoString) => {
   return new Date(isoString).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 };
 
+const formatDateTime = (isoString) => isoString ? `${formatDateShort(isoString)} ${formatTime(isoString)}` : '-';
+
 onMounted(() => {
   fetchDashboardData();
   refreshInterval = setInterval(fetchDashboardData, 30000);
@@ -701,9 +726,7 @@ onUnmounted(() => {
   if (refreshInterval) clearInterval(refreshInterval);
 });
 
-watch(searchQuery, () => { currentPage.value = 1; });
 watch(() => store.refreshCounter, fetchDashboardData);
-watch(() => [store.startMonth, store.startYear, store.endMonth, store.endYear], fetchDashboardData);
 </script>
 
 <style scoped>
