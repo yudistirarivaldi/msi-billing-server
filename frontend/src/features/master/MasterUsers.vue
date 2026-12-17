@@ -138,10 +138,7 @@
           </div>
           <div>
             <label for="u-level" class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Level</label>
-            <select id="u-level" v-model="form.authorization_level" :required="!form.id" class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-              <option v-if="form.id && form.authorization_level === null" :value="null">-</option>
-              <option v-for="o in levelOptions" :key="o.value" :value="o.value">{{ o.text }}</option>
-            </select>
+            <BaseSelect id="u-level" v-model="form.authorization_level" :options="levelOptions" placeholder="Select level" />
             <p class="mt-1.5 text-[11px] text-slate-500">Authorization level of the FAC in CUCM. A limited PIN stays limited; the new level applies when it is restored.</p>
           </div>
           <div>
@@ -173,6 +170,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
+import BaseSelect from '../../components/BaseSelect.vue';
 
 const apiBase = '/master/users';
 const users = ref([]);
@@ -187,7 +185,7 @@ const levelOptions = computed(() => {
   for (const t of callTypes.value) for (const r of t.rules) opts.set(Number(r.value), `${Number(r.value)} · ${t.name}`);
   const cur = form.value.authorization_level;
   if (cur !== null && !opts.has(cur)) opts.set(cur, `${cur} · No rate`);
-  return [...opts].sort((a, b) => a[0] - b[0]).map(([value, text]) => ({ value, text }));
+  return [...opts].sort((a, b) => a[0] - b[0]).map(([value, label]) => ({ value, label }));
 });
 
 const notification = ref(null);
@@ -278,6 +276,10 @@ const saveUser = async () => {
   try {
     if (!form.value.pin) {
       showNotification('PIN is required.', 'error');
+      return;
+    }
+    if (!form.value.id && form.value.authorization_level === null) {
+      showNotification('Level is required.', 'error');
       return;
     }
 
