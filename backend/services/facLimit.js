@@ -31,6 +31,9 @@ const loadFacs = async () => {
   }
 };
 
+// Kolom Level di menu Users menampilkan level CUCM saat ini, jadi ikut diubah tanpa menunggu Sync.
+const setUserLevel = (pin, level) => db.masterusersextension.update({ authorization_level: level }, { where: { pin } });
+
 // Turunkan level FAC satu PIN. Hasil: 'limited' | 'not_found' | 'failed'. is_limited baru true bila CUCM berhasil.
 // reason: 'department' (jatah departemen habis) atau 'user' (kuota user bulanan); menentukan siapa yang boleh memulihkan.
 async function limitOne(pin, facs, level, reason) {
@@ -38,6 +41,7 @@ async function limitOne(pin, facs, level, reason) {
   if (!fac) return 'not_found';
   if (fac.level === null || !(await cucm.setFacLevel(fac, level))) return 'failed';
   await pin.update({ is_limited: true, original_level: fac.level, limited_level: level, limit_reason: reason });
+  await setUserLevel(pin.pin, level);
   return 'limited';
 }
 
@@ -50,6 +54,7 @@ async function restoreOne(pin, facs) {
   if (!fac) { await release(); return 'not_found'; }
   if (pin.limited_level !== null && fac.level !== pin.limited_level) { await release(); return 'kept'; }
   if (pin.original_level === null || !(await cucm.setFacLevel(fac, pin.original_level))) return 'failed';
+  await setUserLevel(pin.pin, pin.original_level);
   await release();
   return 'restored';
 }

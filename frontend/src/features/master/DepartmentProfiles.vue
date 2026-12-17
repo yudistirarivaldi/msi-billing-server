@@ -300,7 +300,11 @@
                              class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
                     </td>
                     <td class="p-3">
-                      <span v-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
+                      <template v-if="p.is_limited && p.limited_level !== null">
+                        <span class="block text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }}</span>
+                        <span class="block text-[10px] text-slate-500 whitespace-nowrap" title="Level restored by Restore PINs">was {{ levelInfo(p.authorization_level)?.text ?? '-' }}</span>
+                      </template>
+                      <span v-else-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
                             :class="levelInfo(p.authorization_level).missing ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'"
                             :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM in Users)'">{{ levelInfo(p.authorization_level).text }}</span>
                       <span v-else class="text-xs text-slate-500">-</span>
@@ -448,22 +452,30 @@
             <p v-if="!events" class="text-xs text-slate-500">Loading...</p>
             <p v-else-if="events.length === 0" class="text-xs text-slate-500">No events yet. Only actions from now on are recorded.</p>
             <template v-else>
-              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events">
-                <button v-for="f in eventFilters" :key="f.value" type="button" @click="eventFilter = f.value" :aria-pressed="eventFilter === f.value"
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events by scope">
+                <button v-for="f in scopeFilters" :key="f.value" type="button" @click="scopeFilter = f.value" :aria-pressed="scopeFilter === f.value"
                         class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
-                        :class="eventFilter === f.value ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
-                  {{ f.label }} ({{ f.value ? events.filter(e => e.type === f.value).length : events.length }})
+                        :class="scopeFilter === f.value ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
+                  {{ f.label }} ({{ f.value ? events.filter(e => scopeOf(e) === f.value).length : events.length }})
                 </button>
               </div>
-              <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">No events of this type.</p>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events by type">
+                <button v-for="f in eventFilters" :key="f.value" type="button" @click="eventFilter = f.value" :aria-pressed="eventFilter === f.value"
+                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
+                        :class="eventFilter === f.value ? 'bg-slate-700 border-slate-700 text-white dark:bg-white/15 dark:border-white/15' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
+                  {{ f.label }} ({{ f.value ? scopedEvents.filter(e => e.type === f.value).length : scopedEvents.length }})
+                </button>
+              </div>
+              <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">No events for this filter.</p>
               <div v-else :class="tblWrap">
                 <table class="w-full min-w-[44rem] text-xs">
                   <thead><tr :class="tblHead">
-                    <th class="px-4 py-2.5 w-40">Time</th><th class="px-4 py-2.5 w-32">Type</th><th class="px-4 py-2.5">Detail</th><th class="px-4 py-2.5 w-32">By</th>
+                    <th class="px-4 py-2.5 w-40">Time</th><th class="px-4 py-2.5 w-28">Scope</th><th class="px-4 py-2.5 w-32">Type</th><th class="px-4 py-2.5">Detail</th><th class="px-4 py-2.5 w-32">By</th>
                   </tr></thead>
                   <tbody :class="tblBody">
                     <tr v-for="e in shownEvents" :key="e.id" :class="tblRow">
                       <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">{{ new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
+                      <td class="px-4 py-2.5 whitespace-nowrap font-bold text-slate-700 dark:text-slate-300">{{ eventScopes[scopeOf(e)] }}</td>
                       <td class="px-4 py-2.5"><span :class="[badgeClass, 'whitespace-nowrap']">{{ eventLabels[e.type] || e.type }}</span></td>
                       <td class="px-4 py-2.5 text-slate-700 dark:text-slate-300">{{ e.message }}</td>
                       <td class="px-4 py-2.5 whitespace-nowrap font-bold" :class="e.created_by && e.created_by !== 'system' ? 'text-slate-700 dark:text-slate-300' : 'text-slate-500'">{{ e.created_by || 'system' }}</td>
@@ -632,7 +644,13 @@ const tabs = computed(() => [
 const eventLabels = { topup: 'Temp. balance', limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile' };
 const eventFilters = [{ value: '', label: 'All' }, ...Object.entries(eventLabels).map(([value, label]) => ({ value, label }))];
 const eventFilter = ref('');
-const shownEvents = computed(() => (events.value || []).filter(e => !eventFilter.value || e.type === eventFilter.value));
+const eventScopes = { department: 'Department', user: 'User', cucm: 'CUCM Sync' };
+// shortcut: scope ditebak dari teks pesan karena event tidak menyimpan scope; kalau teks logEvent di backend berubah, sesuaikan di sini atau simpan scope di tabel.
+const scopeOf = (e) => /^Synced from CUCM/.test(e.message) ? 'cucm' : /^PIN \d|user quota/i.test(e.message) ? 'user' : 'department';
+const scopeFilters = [{ value: '', label: 'All' }, ...Object.entries(eventScopes).map(([value, label]) => ({ value, label }))];
+const scopeFilter = ref('');
+const scopedEvents = computed(() => (events.value || []).filter(e => !scopeFilter.value || scopeOf(e) === scopeFilter.value));
+const shownEvents = computed(() => scopedEvents.value.filter(e => !eventFilter.value || e.type === eventFilter.value));
 // Gaya tabel bersama (Usage, Event Logs, rincian PIN)
 const tblWrap = 'overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10';
 const tblHead = 'bg-slate-50 dark:bg-white/[0.03] text-left text-[10px] font-black uppercase tracking-widest text-slate-500';
@@ -684,6 +702,7 @@ const openModal = async (dept = null) => {
   usage.value = null;
   events.value = null;
   eventFilter.value = '';
+  scopeFilter.value = '';
   pinsList.value = [];
   pinResult.value = '';
   pinQuery.value = '';

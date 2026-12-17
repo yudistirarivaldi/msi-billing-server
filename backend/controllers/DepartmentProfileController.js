@@ -231,7 +231,7 @@ exports.getPins = async (req, res) => {
 
     const pins = await db.masterdepartmentpin.findAll({
       where: { department_id: req.params.id },
-      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited', 'limit_reason', 'user_quota'],
+      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited', 'limit_reason', 'limited_level', 'user_quota'],
       order: [['pin', 'ASC']],
       raw: true
     });
