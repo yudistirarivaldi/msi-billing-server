@@ -184,7 +184,7 @@ async function restoreUserLimited(departmentId, by) {
   const status = (await budgetStatus(departmentId))[0];
   if (status && status.remaining <= 0) {
     for (const pin of free) await pin.update({ limit_reason: 'department' });
-    await logEvent(departmentId, 'limit', `${free.length} PIN still limited: department budget used up (user quota changed)`, by);
+    await logEvent(departmentId, 'limit', `${free.length} PIN still limited: department budget used up`, by);
     return;
   }
   const facs = await loadFacs();
@@ -194,7 +194,27 @@ async function restoreUserLimited(departmentId, by) {
     if (outcome === 'restored') result.restored++;
     else result[outcome].push(pin.pin);
   }
-  await logEvent(departmentId, 'restore', `User quota changed: ${result.restored} PIN restored${problems(result)}`, by);
+  await logEvent(departmentId, 'restore', `User quota has room: ${result.restored} PIN restored${problems(result)}`, by);
 }
 
-module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreUserLimited, loadFacs, requireCucm };
+// Setelah import CDR: PIN yang masih dibatasi padahal sudah ada ruang lagi dipulihkan. Menutup reset tanggal 1 yang gagal
+// (CUCM mati saat itu) dan restore lain yang gagal di CUCM; PIN yang masih kehabisan jatah atau kuota tetap dibatasi.
+async function restoreFunded() {
+  if (!cucm.isConfigured()) return;
+  const rows = await db.masterdepartmentpin.findAll({ where: { is_limited: true }, attributes: ['department_id', 'limit_reason'], raw: true });
+  if (rows.length === 0) return;
+  const remaining = new Map((await budgetStatus()).map(s => [s.department.id, s.remaining]));
+  for (const id of new Set(rows.map(r => r.department_id))) {
+    try {
+      // Departemen tanpa budget tidak pernah dibatasi karena jatah, jadi dianggap ada ruang
+      if (!(remaining.get(id) <= 0) && rows.some(r => r.department_id === id && r.limit_reason === 'department')) {
+        await restoreDepartment(id, null, 'department');
+      }
+      await restoreUserLimited(id, null);
+    } catch (error) {
+      log.error(`Auto restore failed for department ${id}: ${error.message}`);
+    }
+  }
+}
+
+module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreFunded, restoreUserLimited, loadFacs, requireCucm };

@@ -255,7 +255,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-200 dark:border-white/10">
               <div class="min-w-0">
                 <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">PINs of this department ({{ pins.length }})</h3>
-                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel · Owner = name in Users</p>
+                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel (read-only, from CUCM) · Owner = name in Users</p>
                 <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Exclude: unlimited (no user quota, no limit), usage is recorded but does not use the department budget.</p>
               </div>
               <div class="flex items-center gap-4">
@@ -302,12 +302,10 @@
                              class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
                     </td>
                     <td class="p-3">
-                      <select :id="`pl-${p.id}`" :value="p.authorization_level ?? ''" aria-label="Level (authorizationLevel)"
-                              @change="savePin(p, { authorization_level: $event.target.value })"
-                              class="modal-input w-44 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
-                        <option value="">-</option>
-                        <option v-for="o in levelOptions(p.authorization_level)" :key="o.value" :value="o.value">{{ o.label }}</option>
-                      </select>
+                      <span v-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
+                            :class="levelInfo(p.authorization_level).missing ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'"
+                            :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM)'">{{ levelInfo(p.authorization_level).text }}</span>
+                      <span v-else class="text-xs text-slate-500">-</span>
                     </td>
                     <td class="p-3">
                       <input :id="`pq-${p.id}`" type="number" min="1" step="any" :value="p.user_quota ?? ''" :disabled="p.is_excluded"
@@ -767,16 +765,16 @@ const detailStats = computed(() => {
   ];
 });
 
-// Pilihan level dari aturan di menu Call Types; level PIN yang belum punya aturan tetap ditampilkan supaya tidak hilang
-const levelOptions = (current) => {
-  const opts = callTypes.value.flatMap(t => t.rules.map(r => ({ value: Number(r.value), label: `${r.value} · ${t.name} (${t.scope})` })));
-  if (current !== null && current !== undefined && !opts.some(o => o.value === Number(current))) opts.push({ value: Number(current), label: `${current} · No type` });
-  return opts.sort((a, b) => a.value - b.value);
+// Level PIN baca-saja dari CUCM. Level tanpa aturan di Call Types ditagih Rp 0, jadi ditandai.
+const levelInfo = (level) => {
+  if (level === null || level === undefined) return null;
+  const type = callTypes.value.find(t => t.rules.some(r => Number(r.value) === Number(level)));
+  return type ? { text: `${level} · ${type.name}` } : { text: `${level} · No rate`, missing: true };
 };
 
 const minutes = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
 
-// Simpan satu field PIN (description / authorization_level); gagal = muat ulang supaya tampilan sama dengan server
+// Simpan satu field PIN (description / user_quota / is_excluded); gagal = muat ulang supaya tampilan sama dengan server
 const savePin = async (pin, changes) => {
   try {
     const { data } = await axios.put(`/master/department-pins/${pin.id}`, changes);

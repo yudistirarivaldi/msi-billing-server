@@ -301,8 +301,8 @@ exports.addPins = async (req, res) => {
 
 exports.updatePin = async (req, res) => {
   try {
-    // Hanya field yang dikirim yang diubah
-    const { is_excluded, description, authorization_level, user_quota } = req.body;
+    // Hanya field yang dikirim yang diubah. Level tidak bisa diubah di sini: sumbernya CUCM (Sync from CUCM).
+    const { is_excluded, description, user_quota } = req.body;
     const changes = {};
     if (is_excluded !== undefined) {
       if (typeof is_excluded !== 'boolean') throw fail(400, 'is_excluded must be true or false');
@@ -313,11 +313,6 @@ exports.updatePin = async (req, res) => {
       if (text.length > 100) throw fail(400, 'Description is at most 100 characters');
       changes.description = text || null;
     }
-    if (authorization_level !== undefined) {
-      const raw = authorization_level === null || authorization_level === '' ? null : Number(authorization_level);
-      if (raw !== null && !(Number.isInteger(raw) && raw >= 0 && raw <= 255)) throw fail(400, 'Authorization level must be a whole number from 0 to 255');
-      changes.authorization_level = raw;
-    }
     if (user_quota !== undefined) {
       // Kosong = tanpa kuota user
       const raw = user_quota === null || user_quota === '' ? null : Number(user_quota);
@@ -325,12 +320,11 @@ exports.updatePin = async (req, res) => {
       changes.user_quota = raw;
     }
     if (Object.keys(changes).length === 0) throw fail(400, 'Nothing to update');
-    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'authorization_level', 'user_quota', 'is_excluded'] });
+    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'user_quota', 'is_excluded'] });
     if (!pin) throw fail(404, 'PIN not found');
     await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
     const notes = [];
     if (changes.is_excluded !== undefined) notes.push(changes.is_excluded ? 'excluded from limit' : 'no longer excluded');
-    if (changes.authorization_level !== undefined && changes.authorization_level !== pin.authorization_level) notes.push(`level ${pin.authorization_level ?? '-'} to ${changes.authorization_level ?? '-'}`);
     const oldQuota = pin.user_quota === null ? null : parseFloat(pin.user_quota);
     const quotaChanged = changes.user_quota !== undefined && changes.user_quota !== oldQuota;
     if (quotaChanged) notes.push(`user quota ${changes.user_quota === null ? 'removed' : rupiah(changes.user_quota)}`);

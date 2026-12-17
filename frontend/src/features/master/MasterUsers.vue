@@ -26,9 +26,16 @@
         <div>
           <h4 class="text-xl font-black text-[#D72821] tracking-tight">Users List</h4>
         </div>
+        <div class="flex items-center gap-4">
+        <button v-if="noDepartmentCount" type="button" @click="onlyNoDepartment = !onlyNoDepartment" :aria-pressed="onlyNoDepartment"
+                class="text-[10px] font-black uppercase tracking-widest whitespace-nowrap hover:underline"
+                :class="onlyNoDepartment ? 'text-[#D72821]' : 'text-amber-600 dark:text-amber-400'">
+          {{ onlyNoDepartment ? 'Show all' : `${noDepartmentCount} without department` }}
+        </button>
         <div class="relative w-64">
           <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-3 h-3 text-[#D72821]" />
           <input v-model="searchQuery" type="text" placeholder="Search PIN or name..." class="w-full bg-white dark:bg-white/5 border border-[#D72821]/30 dark:border-white/10 rounded-xl py-2 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:border-[#D72821] transition-all shadow-sm" />
+        </div>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -56,7 +63,10 @@
                 </p>
               </td>
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">{{ user.authorization_level ?? '-' }}</td>
-              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">{{ user.department_name || '-' }}</td>
+              <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">
+                <span v-if="user.department_name">{{ user.department_name }}</span>
+                <span v-else class="text-amber-600 dark:text-amber-400" title="Not in any department: no budget, never limited. Add it in Dept Profiles.">No department</span>
+              </td>
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}</td>
               <td class="p-4 pr-8 text-right flex justify-end gap-2">
                 <button @click="openModal(user)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm" title="Edit">
@@ -171,10 +181,15 @@ const searchQuery = ref('');
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
+// PIN tanpa departemen tidak punya budget dan tidak pernah dibatasi
+const onlyNoDepartment = ref(false);
+const noDepartmentCount = computed(() => users.value.filter(u => !u.department_name).length);
+
 const filteredUsers = computed(() => {
-  if (!searchQuery.value) return users.value;
+  const list = onlyNoDepartment.value ? users.value.filter(u => !u.department_name) : users.value;
+  if (!searchQuery.value) return list;
   const q = searchQuery.value.toLowerCase();
-  return users.value.filter(u => 
+  return list.filter(u => 
     String(u.pin ?? '').toLowerCase().includes(q) || 
     String(u.name ?? '').toLowerCase().includes(q) ||
     String(u.fac_name ?? '').toLowerCase().includes(q)
@@ -203,7 +218,7 @@ const paginatedUsers = computed(() => {
   return filteredUsers.value.slice(start, start + itemsPerPage);
 });
 
-watch(searchQuery, () => { currentPage.value = 1; });
+watch([searchQuery, onlyNoDepartment], () => { currentPage.value = 1; });
 
 const fetchUsers = async () => {
   try {

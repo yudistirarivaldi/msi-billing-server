@@ -8,7 +8,7 @@ CUCM_URL/USER/PASSWORD terisi. Pembatasan terjadi setelah tiap import CDR (jatah
 1. **Departemen**: Monthly budget > 0 dan sisa <= 0 (budget + Temporary balance - pemakaian) membuat SEMUA PIN departemen yang
    tidak di-Exclude dibatasi, termasuk yang belum menelepon bulan itu (`limit_reason = 'department'`). Tombol manual **Limit PINs** dihapus (pembatasan hanya
    otomatis); **Restore PINs** tetap ada (memulihkan semua alasan). Temporary balance yang membuat sisa positif memulihkan hanya PIN alasan 'department';
-   PIN yang kuota user-nya juga habis tetap dibatasi dan alasannya jadi 'user'. Cron tanggal 1 00:02 WIB memulihkan semuanya.
+   PIN yang kuota user-nya juga habis tetap dibatasi dan alasannya jadi 'user'. Cron tanggal 1 00:02 WIB memulihkan semuanya. Setiap import CDR juga memulihkan PIN yang dibatasi tapi sudah ada ruang lagi (menutup reset atau restore yang gagal di CUCM).
 2. **Kuota user bulanan**: kuota per PIN (`master_department_pins.user_quota`, kolom "User quota" di tab PINs), diisi per PIN saja
    (bawaan departemen dihapus di migrasi 20261216240000, nilainya disalin ke PIN yang kosong); kosong = tanpa kuota: biaya PIN bulan ini >= kuota membuat PIN dibatasi (`limit_reason = 'user'`). Talangan tidak
    memulihkannya (talangan hanya untuk departemen). Pulih saat reset bulanan, atau langsung saat kuota dinaikkan/dikosongkan atau PIN di-Exclude (kalau
@@ -43,7 +43,7 @@ pemakaian; email peringatan ikut menghitungnya. Bagian yang tidak terpakai hangu
 **Sync from CUCM di menu Users** (manual, baca-saja `listFacInfo`): setiap FAC jadi satu user, PIN = code; disimpan dengan
 `ON CONFLICT (pin)` jadi tidak pernah dobel. Mengisi `fac_name`, `fac_uuid`, `authorization_level`, `in_cucm`
 (migrasi 20261217100000); nama pemilik tidak disentuh. Kode yang hilang dari CUCM hanya ditandai "Not in CUCM", tidak dihapus.
-Level PIN di Dept Profiles ikut disamakan. Saat membatasi/memulihkan, uuid tetap diambil langsung dari CUCM, bukan dari kolom ini.
+Level PIN di Dept Profiles ikut disamakan dan hanya bisa dibaca (tidak bisa diedit di aplikasi; level tanpa aturan Call Types tampil "No rate"). Saat membatasi/memulihkan, uuid tetap diambil langsung dari CUCM, bukan dari kolom ini.
 Modal Edit punya tab **Usage** (pemakaian bulan itu per tipe panggilan dan per hari WIB, semua PIN termasuk Exclude) dan
 **Event Logs** (`master_department_events`: top up, Limit/Restore manual dan otomatis, PIN ditambah/dihapus/Exclude/kuota/level,
 budget berubah; `system` = otomatis). Log hanya mencatat aksi sejak fitur ini; riwayat lama tidak ada.
