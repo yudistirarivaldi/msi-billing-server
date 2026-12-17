@@ -1,5 +1,7 @@
 const db = require('../models');
 const { syncUsers } = require('../services/facSync');
+const { loadFacs, requireCucm } = require('../services/facLimit');
+const cucm = require('../services/cucmService');
 
 // === MASTER CALL TYPES ===
 const sameNameType = (name) => db.mastercalltype.findOne({
@@ -186,12 +188,17 @@ exports.getUsers = async (req, res) => {
   }
 };
 
-// Input user: PIN (angka) wajib, nama boleh kosong.
+// Input user: PIN (angka) wajib, nama boleh kosong, level FAC 0-255 (kosong = tidak diubah).
 const parseUser = (body) => {
   const text = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
   const data = { pin: text(body.pin), name: text(body.name) };
   if (!data.pin) return { error: 'PIN is required' };
   if (!/^\d{1,32}$/.test(data.pin)) return { error: 'PIN must be digits only (max 32)' };
+  const level = text(body.authorization_level);
+  if (level !== null) {
+    if (!/^\d{1,3}$/.test(level) || Number(level) > 255) return { error: 'Level must be a whole number from 0 to 255' };
+    data.authorization_level = Number(level);
+  }
   return { data };
 };
 
@@ -202,13 +209,23 @@ const linkCallsToUser = (user) => user.pin && db.sequelize.query(
 
 const userError = (res, error) => (error.name === 'SequelizeUniqueConstraintError'
   ? res.status(409).json({ message: 'PIN already used by another user' })
+  : error.status ? res.status(error.status).json({ message: error.message })
   : res.status(500).json({ error: error.message }));
 
+const cucmRejected = (error) => Object.assign(error, { status: 502, message: `CUCM: ${error.message}` });
+
+// Add User membuat FAC baru di CUCM dulu; user baru disimpan bila CUCM menerima.
 exports.createUser = async (req, res) => {
   try {
     const { data, error } = parseUser(req.body);
     if (error) return res.status(400).json({ message: error });
-    const user = await db.masterusersextension.create(data);
+    if (data.authorization_level === undefined) return res.status(400).json({ message: 'Level is required' });
+    requireCucm();
+    if (await db.masterusersextension.findOne({ where: { pin: data.pin } })) return res.status(409).json({ message: 'PIN already used by another user' });
+    // Format nama FAC mengikuti yang sudah ada di CUCM ("123456_Test"); nama FAC CUCM maksimal 50 karakter
+    const facName = (data.name ? `${data.pin}_${data.name}` : data.pin).slice(0, 50);
+    const facUuid = await cucm.addFac({ name: facName, code: data.pin, level: data.authorization_level }).catch((e) => { throw cucmRejected(e); });
+    const user = await db.masterusersextension.create({ ...data, fac_uuid: facUuid, fac_name: facName, in_cucm: true });
     await linkCallsToUser(user);
     res.status(201).json(user);
   } catch (error) {
@@ -216,6 +233,7 @@ exports.createUser = async (req, res) => {
   }
 };
 
+// Level yang diubah ditulis ke FAC di CUCM. PIN yang sedang dibatasi tetap dibatasi di CUCM: level baru dipakai saat dipulihkan.
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -223,6 +241,22 @@ exports.updateUser = async (req, res) => {
     if (error) return res.status(400).json({ message: error });
     const user = await db.masterusersextension.findByPk(id);
     if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.fac_uuid && data.pin !== user.pin) {
+      return res.status(400).json({ message: 'PIN is a CUCM FAC code and cannot be changed. Delete the user and add a new one.' });
+    }
+    const level = data.authorization_level;
+    if (level !== undefined && level !== user.authorization_level) {
+      requireCucm();
+      const pin = await db.masterdepartmentpin.findOne({ where: { pin: user.pin } });
+      if (pin && pin.is_limited) {
+        await pin.update({ original_level: level, authorization_level: level });
+      } else {
+        const fac = (await loadFacs()).get(user.pin);
+        if (!fac) return res.status(400).json({ message: 'This PIN is not in CUCM' });
+        if (!(await cucm.setFacLevel(fac, level))) return res.status(502).json({ message: 'CUCM did not accept the level change' });
+        if (pin) await pin.update({ authorization_level: level });
+      }
+    }
     await user.update(data);
     await linkCallsToUser(user);
     res.json(user);
@@ -240,13 +274,21 @@ exports.syncUsers = async (req, res) => {
   }
 };
 
+// User yang ada di CUCM: FAC-nya ikut dihapus dari CUCM dulu; bila CUCM menolak, user tidak dihapus.
 exports.deleteUser = async (req, res) => {
   try {
     const { id } = req.params;
-    await db.masterusersextension.destroy({ where: { id } });
+    const user = await db.masterusersextension.findByPk(id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.in_cucm) {
+      requireCucm();
+      const fac = (await loadFacs()).get(user.pin);
+      if (fac) await cucm.removeFac(fac).catch((e) => { throw cucmRejected(e); });
+    }
+    await user.destroy();
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    userError(res, error);
   }
 };
 

@@ -133,8 +133,16 @@
         <form @submit.prevent="saveUser" class="p-6 space-y-5">
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">PIN</label>
-            <input v-model="form.pin" type="text" inputmode="numeric" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
-            <p class="mt-1.5 text-[11px] text-slate-500">FAC code from CUCM. The department follows the department this PIN is listed under in Dept Profiles.</p>
+            <input v-model="form.pin" type="text" inputmode="numeric" required :disabled="pinLocked" class="modal-input disabled:opacity-60 w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+            <p class="mt-1.5 text-[11px] text-slate-500">{{ pinLocked ? 'FAC code in CUCM, cannot be changed.' : 'Saved as a new FAC code in CUCM.' }} The department follows the department this PIN is listed under in Dept Profiles.</p>
+          </div>
+          <div>
+            <label for="u-level" class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Level</label>
+            <select id="u-level" v-model="form.authorization_level" :required="!form.id" class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all">
+              <option v-if="form.id && form.authorization_level === null" :value="null">-</option>
+              <option v-for="o in levelOptions" :key="o.value" :value="o.value">{{ o.text }}</option>
+            </select>
+            <p class="mt-1.5 text-[11px] text-slate-500">Authorization level of the FAC in CUCM. A limited PIN stays limited; the new level applies when it is restored.</p>
           </div>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Name (optional)</label>
@@ -151,7 +159,7 @@
     <ConfirmModal 
       :show="showConfirmModal"
       title="Delete User"
-      message="Are you sure you want to delete this user? This action cannot be undone."
+      message="This deletes the user and, if the PIN is in CUCM, its FAC code in CUCM too. The PIN can no longer be used for calls. This cannot be undone."
       confirmText="Delete User"
       :isLoading="isDeleting"
       @confirm="executeDelete"
@@ -169,7 +177,18 @@ import ConfirmModal from '../../components/ConfirmModal.vue';
 const apiBase = '/master/users';
 const users = ref([]);
 const showModal = ref(false);
-const form = ref({ id: null, pin: '', name: '' });
+const form = ref({ id: null, pin: '', name: '', authorization_level: null });
+const pinLocked = ref(false);
+
+// Pilihan level dari aturan Call Types, ditambah level user saat ini bila tidak ada aturannya
+const callTypes = ref([]);
+const levelOptions = computed(() => {
+  const opts = new Map();
+  for (const t of callTypes.value) for (const r of t.rules) opts.set(Number(r.value), `${Number(r.value)} · ${t.name}`);
+  const cur = form.value.authorization_level;
+  if (cur !== null && !opts.has(cur)) opts.set(cur, `${cur} · No rate`);
+  return [...opts].sort((a, b) => a[0] - b[0]).map(([value, text]) => ({ value, text }));
+});
 
 const notification = ref(null);
 const showNotification = (message, type = 'success') => {
@@ -246,9 +265,11 @@ const syncCucm = async () => {
 
 const openModal = (user = null) => {
   if (user) {
-    form.value = { id: user.id, pin: user.pin || '', name: user.name || '' };
+    form.value = { id: user.id, pin: user.pin || '', name: user.name || '', authorization_level: user.authorization_level ?? null };
+    pinLocked.value = Boolean(user.fac_uuid);
   } else {
-    form.value = { id: null, pin: '', name: '' };
+    form.value = { id: null, pin: '', name: '', authorization_level: null };
+    pinLocked.value = false;
   }
   showModal.value = true;
 };
@@ -304,8 +325,13 @@ const executeDelete = async () => {
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
   fetchUsers();
+  try {
+    callTypes.value = (await axios.get('/master/call-types')).data;
+  } catch (error) {
+    console.error('Error fetching call types:', error);
+  }
 });
 </script>
 

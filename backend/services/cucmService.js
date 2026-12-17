@@ -81,4 +81,34 @@ CucmService.prototype.setFacLevel = async function (fac, level) {
   }
 };
 
+// Pesan error AXL (faultstring) dari jawaban CUCM, supaya admin tahu kenapa ditolak (mis. code sudah dipakai).
+const axlFault = (error) => (error.response && xmlTag(String(error.response.data), 'faultstring')) || error.message;
+
+// Membuat FAC baru, mengembalikan uuid-nya. Melempar error berisi pesan CUCM bila ditolak.
+CucmService.prototype.addFac = async function ({ name, code, level }) {
+  log.info(`Sending addFacInfo for FAC ${code} (${name}) level ${level}`);
+  try {
+    const xml = await this.axlRequest('addFacInfo',
+      `<facInfo><name>${xmlEscape(name)}</name><code>${xmlEscape(code)}</code><authorizationLevel>${level}</authorizationLevel></facInfo>`);
+    const uuid = xmlTag(xml, 'return');
+    if (!xml.includes('addFacInfoResponse') || !uuid) throw new Error(`Unexpected response: ${xml}`);
+    return uuid;
+  } catch (error) {
+    log.error(`Failed to add FAC ${code}: ${axlFault(error)}`);
+    throw new Error(axlFault(error));
+  }
+};
+
+// Menghapus FAC (dikenali dari uuid). Melempar error berisi pesan CUCM bila ditolak.
+CucmService.prototype.removeFac = async function (fac) {
+  log.info(`Sending removeFacInfo for FAC ${fac.code} (${fac.name})`);
+  try {
+    const xml = await this.axlRequest('removeFacInfo', `<uuid>${xmlEscape(fac.uuid)}</uuid>`);
+    if (!xml.includes('removeFacInfoResponse')) throw new Error(`Unexpected response: ${xml}`);
+  } catch (error) {
+    log.error(`Failed to remove FAC ${fac.code}: ${axlFault(error)}`);
+    throw new Error(axlFault(error));
+  }
+};
+
 module.exports = new CucmService();
