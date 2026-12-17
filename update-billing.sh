@@ -22,7 +22,7 @@ docker run -d --name server-billing-api --restart unless-stopped \
 docker run -d --name server-billing-importer --restart unless-stopped \
   --network billing-net \
   -v /opt/billing/uploads:/app/uploads \
-  -v /home/sftpuser/sftpfiles:/app/uploads/cdr/incoming \
+  -v /home/sftpuser/sftpfiles:/app/uploads/cdr/incoming:ro \
   server-billing-be-dev:$V npm run start:importer
 
 docker run -d --name server-billing-fe --restart unless-stopped \

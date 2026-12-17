@@ -739,7 +739,7 @@ class ReportController {
                 const files = [];
                 for (const e of entries.filter(e => e.isFile() && !e.name.startsWith('.'))) {
                     const st = await fs.stat(path.join(dir, e.name));
-                    // Importer memberi awalan Date.now() saat memindahkan file; mtime file tetap waktu file aslinya
+                    // Importer memberi awalan Date.now() saat menyalin file; mtime file tetap waktu file aslinya
                     const stamp = /^(\d{13})_/.exec(e.name);
                     files.push({ name: e.name, size: st.size, modified: stamp ? new Date(parseInt(stamp[1])) : st.mtime });
                 }

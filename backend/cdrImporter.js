@@ -398,9 +398,10 @@ async function processFile(filePath) {
           processingTime: new Date().toISOString()
         });
         
+        // File di incoming (folder SFTP CUCM) adalah CDR mentah: hanya disalin, tidak pernah dipindah atau dihapus
         const successPath = path.join(CONFIG.successFolder, `${Date.now()}_${fileName}`);
-        await fs.move(filePath, successPath);
-        logger.success(`File moved to success folder: ${successPath}`);
+        await fs.copy(filePath, successPath);
+        logger.success(`File copied to success folder: ${successPath}`);
 
         if (processedRows > 0) {
           await restoreFunded().catch(e => logger.error(`Auto restore failed: ${e.message}`));
@@ -435,10 +436,10 @@ async function processFile(filePath) {
     
     try {
       const failedPath = path.join(CONFIG.failedFolder, `${Date.now()}_${fileName}`);
-      await fs.move(filePath, failedPath);
-      logger.info(`File moved to failed folder: ${failedPath}`);
+      await fs.copy(filePath, failedPath);
+      logger.info(`File copied to failed folder: ${failedPath}`);
     } catch (moveError) {
-      logger.error('Failed to move file to failed folder', moveError);
+      logger.error('Failed to copy file to failed folder', moveError);
     }
     
     throw error;
@@ -449,9 +450,11 @@ async function processFile(filePath) {
 async function processExistingFiles() {
   try {
     const files = await fs.readdir(CONFIG.incomingFolder);
-    const csvFiles = files.filter(isCdrFile);
+    // File tetap di incoming setelah diimpor, jadi yang sudah tercatat di riwayat impor dilewati saat start ulang
+    const done = new Set((await db.cdrimportlog.findAll({ attributes: ['file_name'], raw: true })).map(l => l.file_name));
+    const csvFiles = files.filter(f => isCdrFile(f) && !done.has(f));
     
-    logger.info(`Found ${csvFiles.length} existing files to process`);
+    logger.info(`Found ${csvFiles.length} new files to process (${done.size} already imported)`);
     
     for (const file of csvFiles) {
       const filePath = path.join(CONFIG.incomingFolder, file);
