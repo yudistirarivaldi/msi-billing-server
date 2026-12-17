@@ -1,5 +1,5 @@
 <template>
-  <div class="p-4 md:p-8 space-y-8 animate-fade-in">
+  <div class="space-y-8 animate-fade-in">
     <!-- Header Section -->
     <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-6">
       <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight"></h2>

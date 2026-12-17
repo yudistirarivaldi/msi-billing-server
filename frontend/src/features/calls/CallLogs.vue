@@ -1,5 +1,5 @@
 <template>
-  <div class="invoice-view p-4 md:p-8 space-y-8 animate-fade-in">
+  <div class="invoice-view space-y-8 animate-fade-in">
     <!-- Period Filter -->
     <div class="flex flex-col lg:flex-row lg:justify-end items-start lg:items-center gap-6 mb-6">
       <div class="glass p-1.5 rounded-2xl flex items-center gap-2 relative z-30 shadow-sm border border-[#D72821]/10">

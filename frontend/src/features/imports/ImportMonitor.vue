@@ -1,5 +1,5 @@
 <template>
-  <div class="invoice-view p-4 md:p-8 space-y-8 animate-fade-in">
+  <div class="invoice-view space-y-8 animate-fade-in">
 
     <p v-if="error" class="text-sm font-bold text-[#D72821] px-2">{{ error }}</p>
 

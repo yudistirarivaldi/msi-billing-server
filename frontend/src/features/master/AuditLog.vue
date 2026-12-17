@@ -1,5 +1,5 @@
 <template>
-  <div class="invoice-view p-4 md:p-8 space-y-8 animate-fade-in">
+  <div class="invoice-view space-y-8 animate-fade-in">
     <div class="flex flex-wrap justify-between items-center gap-6 px-2">
       <div class="glass p-1.5 rounded-2xl flex flex-wrap gap-1 shadow-sm border border-white/5" role="group" aria-label="Filter by area">
         <button v-for="f in filters" :key="f.value" type="button" @click="area = f.value" :aria-pressed="area === f.value"

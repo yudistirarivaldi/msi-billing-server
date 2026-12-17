@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard-view space-y-8 p-8 animate-fade-in">
+  <div class="dashboard-view space-y-8 animate-fade-in">
 
     <!-- KPI Cards -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-6">

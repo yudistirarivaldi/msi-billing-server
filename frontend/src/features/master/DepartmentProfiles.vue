@@ -1,5 +1,5 @@
 <template>
-  <div class="p-4 md:p-8 space-y-8 relative animate-fade-in">
+  <div class="space-y-8 relative animate-fade-in">
     <!-- Notification Toast -->
     <div v-if="notification" class="fixed top-8 right-8 z-[100] px-6 py-4 rounded-2xl shadow-2xl border border-white/20 animate-fade-in flex items-center gap-3 max-w-md"
          :class="notification.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-[#D72821] text-white'">

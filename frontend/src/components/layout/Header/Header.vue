@@ -1,5 +1,5 @@
 <template>
-  <header class="header-container flex justify-between items-end mb-10">
+  <header class="header-container glass rounded-[2rem] px-6 py-5 flex justify-between items-center gap-4 mb-8">
     <div class="flex items-center gap-4">
       <!-- Sidebar Toggle -->
       <button 
@@ -11,7 +11,7 @@
 
       <div>
         <h2 class="text-3xl font-bold text-white title-text">{{ title }}</h2>
-        <p class="text-slate-500 text-sm mt-1">Data Call Monitoring & Cost Analysis</p>
+        <p class="text-slate-500 text-sm mt-1">{{ subtitle }}</p>
       </div>
     </div>
     
@@ -48,4 +48,14 @@ const title = computed(() => {
     AuditLog: 'Audit Log'
   }[route.name] || 'Billing System';
 });
+
+// Page descriptions that used to sit in each page's banner.
+const subtitle = computed(() => ({
+  Dashboard: `Operational summary, call trends and abnormal activity alerts for ${new Date().getFullYear()}`,
+  Invoice: 'Billing statements per user and per department',
+  Analytics: 'Communication expenses and usage patterns',
+  DepartmentProfiles: 'Monthly budget, PINs and spending per department',
+  CallLogs: 'Every call imported from CUCM, with its original CDR record',
+  ImportMonitor: 'Files in the CDR import folders. Updates every 30 seconds.'
+}[route.name] || 'Data Call Monitoring & Cost Analysis'));
 </script>
