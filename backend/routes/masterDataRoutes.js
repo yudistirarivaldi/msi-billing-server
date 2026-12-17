@@ -34,7 +34,6 @@ router.get('/department-profiles/:id/events', DepartmentProfileController.getEve
 router.get('/department-profiles/:id/topups', DepartmentProfileController.getTopups);
 router.post('/department-profiles/:id/topups', DepartmentProfileController.createTopup);
 router.post('/department-profiles/:id/sync', DepartmentProfileController.syncProfile);
-router.post('/department-profiles/:id/restore', DepartmentProfileController.restoreProfile);
 router.put('/department-pins/:id', DepartmentProfileController.updatePin);
 router.delete('/department-pins/:id', DepartmentProfileController.deletePin);
 

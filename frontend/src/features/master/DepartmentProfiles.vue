@@ -108,7 +108,6 @@
             <p class="text-[11px] text-slate-500">{{ d.pin_count }} PIN · {{ d.total_calls }} calls this period<span v-if="d.limited_pins" class="font-bold text-[#D72821]"> · {{ d.limited_pins }} limited</span></p>
             <div class="flex gap-2">
               <button @click="openTopup(d)" :class="actionBtn">Temp. balance</button>
-              <button v-if="d.limited_pins" @click="askAction(d, 'restore')" :class="actionBtn">Restore PINs</button>
             </div>
           </div>
         </div>
@@ -140,7 +139,6 @@
               <td class="p-4 text-xs text-right whitespace-nowrap">{{ d.pin_count }}<span v-if="d.limited_pins" class="block font-bold text-[#D72821]">{{ d.limited_pins }} limited</span></td>
               <td class="p-4 pr-8 text-right whitespace-nowrap">
                 <button @click="openTopup(d)" :class="[actionBtn, 'mr-2']">Temp. balance</button>
-                <button v-if="d.limited_pins" @click="askAction(d, 'restore')" :class="[actionBtn, 'mr-2']">Restore PINs</button>
                 <button @click="openModal(d)" class="p-2 mr-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all" title="Edit" :aria-label="`Edit ${d.name}`"><Pencil class="w-4 h-4" /></button>
                 <button @click="askDelete(d.id)" class="p-2 rounded-xl bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all" title="Delete" :aria-label="`Delete ${d.name}`"><Trash2 class="w-4 h-4" /></button>
               </td>
@@ -302,7 +300,7 @@
                     <td class="p-3">
                       <template v-if="p.is_limited && p.limited_level !== null">
                         <span class="block text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }}</span>
-                        <span class="block text-[10px] text-slate-500 whitespace-nowrap" title="Level restored by Restore PINs">was {{ levelInfo(p.authorization_level)?.text ?? '-' }}</span>
+                        <span class="block text-[10px] text-slate-500 whitespace-nowrap" title="Level given back when the PIN is unlocked">was {{ levelInfo(p.authorization_level)?.text ?? '-' }}</span>
                       </template>
                       <span v-else-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
                             :class="levelInfo(p.authorization_level).missing ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'"
@@ -324,7 +322,7 @@
                       <input type="checkbox" :checked="p.is_excluded" @change="togglePin(p, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from limit`" class="w-4 h-4 accent-[#D72821]">
                     </td>
                     <td class="p-3 pr-4 text-right">
-                      <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Restore the PIN before removing it' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
+                      <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Unlock the PIN first: raise its user quota, tick Exclude or add temporary balance' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
                     </td>
                   </tr>
                   <tr :class="openPin === p.id ? 'bg-slate-50/60 dark:bg-white/[0.02]' : '!border-0'">
@@ -448,7 +446,7 @@
           <p v-if="!form.id" v-show="tab === 'usage' || tab === 'events'" class="text-xs text-slate-500">Save the profile first. Usage and Event Logs fill in once the department has PINs and activity.</p>
 
           <div v-if="form.id" v-show="tab === 'events'" class="space-y-3 min-w-0">
-            <p class="text-[11px] text-slate-500">Temporary balance, Limit and Restore (manual and automatic), PIN changes and budget changes. "system" = done automatically after a CDR import or the monthly reset.</p>
+            <p class="text-[11px] text-slate-500">Temporary balance, Limit and Restore, PIN changes (user quota, Exclude) and budget changes. By = the account that made the change; "system" = done automatically after a CDR import, the CUCM auto sync or the monthly reset.</p>
             <p v-if="!events" class="text-xs text-slate-500">Loading...</p>
             <p v-else-if="events.length === 0" class="text-xs text-slate-500">No events yet. Only actions from now on are recorded.</p>
             <template v-else>
@@ -517,16 +515,6 @@
         </form>
       </div>
     </div>
-
-    <ConfirmModal
-      :show="Boolean(pendingAction)"
-      :title="'Restore PINs'"
-      :message="actionMessage"
-      :confirmText="'Restore PINs'"
-      :isLoading="isActing"
-      @confirm="runAction"
-      @cancel="pendingAction = null"
-    />
 
     <ConfirmModal
       :show="showConfirmModal"
@@ -823,16 +811,8 @@ const removePin = async (pin) => {
   }
 };
 
-// Restore: mengembalikan level FAC PIN yang dibatasi otomatis (budget/kuota habis) ke level sebelumnya di CUCM
 const actionBtn = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all';
-const pendingAction = ref(null);
 const isActing = ref(false);
-const askAction = (dept, type) => { pendingAction.value = { dept, type }; };
-const actionMessage = computed(() => {
-  if (!pendingAction.value) return '';
-  const { dept } = pendingAction.value;
-  return `This sets the CUCM authorization level of ${dept.limited_pins} limited PIN(s) of ${dept.name} back to what it was before. A PIN whose level was changed in CUCM while limited keeps that level.`;
-});
 const topup = ref(null);
 const openTopup = (dept) => { topup.value = { dept, amount: null, note: '' }; };
 const saveTopup = async () => {
@@ -850,22 +830,6 @@ const saveTopup = async () => {
     showNotification(error.response?.data?.message || 'Failed to save temporary balance.', 'error');
   } finally {
     isActing.value = false;
-  }
-};
-const runAction = async () => {
-  const { dept, type } = pendingAction.value;
-  isActing.value = true;
-  try {
-    const r = (await axios.post(`${apiBase}/${dept.id}/${type}`)).data;
-    const problems = [r.not_found.length && `${r.not_found.length} not found in CUCM`, r.failed.length && `${r.failed.length} failed`].filter(Boolean);
-    showNotification([`${r.restored} PIN restored`, ...(r.held ? [`${r.held} still limited (user quota used up)`] : []), ...(r.kept?.length ? [`${r.kept.length} kept at the level set in CUCM`] : []), ...problems].join(', ') + '.', problems.length ? 'error' : 'success');
-    fetchProfiles();
-  } catch (error) {
-    console.error(`Error on ${type}:`, error);
-    showNotification(error.response?.data?.message || 'Request failed.', 'error');
-  } finally {
-    isActing.value = false;
-    pendingAction.value = null;
   }
 };
 

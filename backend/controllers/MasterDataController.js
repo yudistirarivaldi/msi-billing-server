@@ -341,7 +341,7 @@ exports.deleteDepartment = async (req, res) => {
     const { id } = req.params;
     // Menghapus departemen menghapus PIN-nya di sini, tapi level FAC di CUCM tetap turun kalau belum dipulihkan
     if (await db.masterdepartmentpin.count({ where: { department_id: id, is_limited: true } })) {
-      return res.status(400).json({ error: 'This department has PINs limited in CUCM. Restore them before deleting.' });
+      return res.status(400).json({ error: 'This department has PINs limited in CUCM. Add temporary balance, raise the user quota or tick Exclude before deleting.' });
     }
     await db.masterdepartment.destroy({ where: { id } });
     res.json({ message: 'Department deleted successfully' });

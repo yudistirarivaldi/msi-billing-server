@@ -59,6 +59,15 @@ async function restoreOne(pin, facs) {
   return 'restored';
 }
 
+// Exclude = tanpa batas: PIN yang sedang dibatasi, karena alasan apa pun, langsung dikembalikan.
+async function restorePin(pin, by) {
+  requireCucm();
+  const outcome = await restoreOne(pin, await loadFacs());
+  const text = { restored: 'restored', kept: 'released, level set in CUCM kept', not_found: 'released, not in CUCM', failed: 'restore failed in CUCM' }[outcome];
+  await logEvent(pin.department_id, 'restore', `PIN ${pin.pin} excluded: ${text}`, by);
+  return outcome;
+}
+
 const rupiah = (n) => `Rp ${Math.round(Number(n)).toLocaleString('en-US')}`;
 
 // Ringkasan PIN yang tidak berhasil, untuk event log.
@@ -222,4 +231,4 @@ async function restoreFunded() {
   }
 }
 
-module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreFunded, restoreUserLimited, loadFacs, requireCucm };
+module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreFunded, restoreUserLimited, restorePin, loadFacs, requireCucm };

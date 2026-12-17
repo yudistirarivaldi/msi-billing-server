@@ -9,6 +9,8 @@ const db = require('./models');
 const BillingService = require('./billingService');
 const { checkDepartments } = require('./services/departmentAlerts');
 const { limitDepartments, limitOverUserQuota, restoreFunded } = require('./services/facLimit');
+const { syncUsers } = require('./services/facSync');
+const cucm = require('./services/cucmService');
 
 // Configuration
 const CONFIG = {
@@ -543,6 +545,13 @@ async function main() {
     const watcher = setupWatcher();
     
     setupGracefulShutdown(watcher);
+
+    // Level yang diubah langsung di CUCM Admin ikut terbaca tanpa tombol Sync: satu request listFacInfo tiap 10 menit, di proses importer, bukan API.
+    if (cucm.isConfigured()) {
+      setInterval(() => syncUsers('system')
+        .then(r => logger.info(`Auto sync from CUCM: ${r.total} FAC, ${r.created} new, ${r.pins_updated} PIN level updated`))
+        .catch(e => logger.error(`Auto sync from CUCM failed: ${e.message}`)), 10 * 60 * 1000);
+    }
     
     logger.info('CDR Importer Service is running. Press Ctrl+C to stop.');
     

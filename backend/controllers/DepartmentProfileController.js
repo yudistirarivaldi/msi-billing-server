@@ -322,7 +322,7 @@ exports.updatePin = async (req, res) => {
       changes.user_quota = raw;
     }
     if (Object.keys(changes).length === 0) throw fail(400, 'Nothing to update');
-    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'user_quota', 'is_excluded'] });
+    const pin = await db.masterdepartmentpin.findByPk(req.params.id);
     if (!pin) throw fail(404, 'PIN not found');
     await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
     const notes = [];
@@ -333,6 +333,7 @@ exports.updatePin = async (req, res) => {
     if (notes.length) await logEvent(pin.department_id, 'pin', `PIN ${pin.pin}: ${notes.join(', ')}`, by(req));
     // Kuota atau Exclude yang berubah langsung berlaku: pulihkan yang kini di bawah kuota, batasi yang di atasnya. Gagal di CUCM tidak menggagalkan simpan.
     if (quotaChanged || (changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded)) {
+      if (changes.is_excluded === true && pin.is_limited) await facLimit.restorePin(pin, by(req)).catch(() => {});
       await facLimit.restoreUserLimited(pin.department_id, by(req)).catch(() => {});
       await facLimit.limitOverUserQuota().catch(() => {});
     }
@@ -345,19 +346,11 @@ exports.updatePin = async (req, res) => {
 exports.deletePin = async (req, res) => {
   try {
     const pin = await db.masterdepartmentpin.findByPk(req.params.id, { attributes: ['pin', 'department_id', 'is_limited'] });
-    if (pin && pin.is_limited) throw fail(400, 'This PIN is limited in CUCM. Restore it before removing it.');
+    if (pin && pin.is_limited) throw fail(400, 'This PIN is limited in CUCM. Raise its user quota, tick Exclude or add temporary balance before removing it.');
     const count = await db.masterdepartmentpin.destroy({ where: { id: req.params.id } });
     if (!count) throw fail(404, 'PIN not found');
     await logEvent(pin.department_id, 'pin', `PIN ${pin.pin} removed`, by(req));
     res.json({ message: 'PIN deleted' });
-  } catch (error) {
-    sendError(res, error);
-  }
-};
-
-exports.restoreProfile = async (req, res) => {
-  try {
-    res.json(await facLimit.restoreDepartment(req.params.id, by(req)));
   } catch (error) {
     sendError(res, error);
   }
