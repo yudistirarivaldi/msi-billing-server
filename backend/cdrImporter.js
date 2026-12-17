@@ -399,9 +399,11 @@ async function processFile(filePath) {
         });
         
         // File di incoming (folder SFTP CUCM) adalah CDR mentah: hanya disalin, tidak pernah dipindah atau dihapus
+        // Baris sudah di-commit: salinan yang gagal tidak boleh membatalkan cek budget dan log import di bawah
         const successPath = path.join(CONFIG.successFolder, `${Date.now()}_${fileName}`);
-        await fs.copy(filePath, successPath);
-        logger.success(`File copied to success folder: ${successPath}`);
+        await fs.copy(filePath, successPath)
+          .then(() => logger.success(`File copied to success folder: ${successPath}`))
+          .catch(e => logger.error(`Failed to copy file to success folder: ${e.message}`));
 
         if (processedRows > 0) {
           await restoreFunded().catch(e => logger.error(`Auto restore failed: ${e.message}`));
@@ -414,7 +416,7 @@ async function processFile(filePath) {
         return { success: true, processedRows, skippedRows, errorRows };
 
       } catch (error) {
-        if (transaction) await transaction.rollback();
+        if (transaction && !transaction.finished) await transaction.rollback();
         throw error;
       }
     };
@@ -423,7 +425,7 @@ async function processFile(filePath) {
     return await processStream();
     
   } catch (error) {
-    if (transaction) {
+    if (transaction && !transaction.finished) {
       try {
         await transaction.rollback();
       } catch (rollbackError) {

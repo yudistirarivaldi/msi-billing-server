@@ -48,6 +48,8 @@ const parseProfile = async (body) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw fail(400, 'budget_from must be YYYY-MM');
   if (period < currentPeriod()) throw fail(400, 'A budget change can start this month or later');
   const budget = { amount: money(body.monthly_budget, 'Monthly budget'), period };
+  // Email dikirim saat sisa <= threshold: threshold di atas budget berarti email terkirim sejak awal bulan. Budget 0 = tanpa budget, tanpa email.
+  if (budget.amount > 0 && profile.alert_threshold > budget.amount) throw fail(400, 'Alert threshold cannot be higher than the monthly budget');
   return { profile, budget };
 };
 

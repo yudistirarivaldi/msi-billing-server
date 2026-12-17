@@ -49,7 +49,7 @@ module.exports = (sequelize, DataTypes) => {
       }
     },
     cost: {
-      type: DataTypes.DECIMAL(10, 4),
+      type: DataTypes.DECIMAL(15, 4),
       allowNull: false,
       defaultValue: 0.0000
     },

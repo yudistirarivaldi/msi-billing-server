@@ -63,12 +63,22 @@ class BillingService {
     }
   }
 
-  // PIN = kode FAC (authorizationCodeValue). clientMatterCode tidak dipakai. Mengembalikan department_id pemilik PIN.
-  static async findPinDepartment(rowData) {
+  // PIN = kode FAC (authorizationCodeValue). CUCM bisa mengosongkan kode itu dan hanya menulis nama FAC di authCodeDescription
+  // (terlihat di CUCM 15, mis. "123456_Test"): PIN lalu dicari lewat fac_name user hasil Sync / Add User.
+  static async resolvePin(rowData) {
     const code = String(rowData.authorizationCodeValue || '').trim();
-    if (!code) return null;
-    const pin = await db.masterdepartmentpin.findOne({ where: { pin: code } });
-    return pin ? pin.department_id : null;
+    if (code) return code;
+    const facName = String(rowData.authCodeDescription || '').trim();
+    if (!facName) return null;
+    const user = await db.masterusersextension.findOne({ where: { fac_name: facName }, attributes: ['pin'] });
+    return user ? user.pin : null;
+  }
+
+  // Mengembalikan department_id pemilik PIN. clientMatterCode tidak dipakai.
+  static async findPinDepartment(pin) {
+    if (!pin) return null;
+    const row = await db.masterdepartmentpin.findOne({ where: { pin } });
+    return row ? row.department_id : null;
   }
 
   // Orchestrator: Proses satu record CDR
@@ -80,13 +90,11 @@ class BillingService {
     const callType = await this.determineCallType(rowData.authorizationLevel);
 
     // Step 2: Mapping User
-    const user = await this.mapUser(
-      rowData.origDeviceName,
-      String(rowData.authorizationCodeValue || '').trim() || null
-    );
+    const pin = await this.resolvePin(rowData);
+    const user = await this.mapUser(rowData.origDeviceName, pin);
 
     // Step 2b: Departemen dari PIN (didahulukan) atau dari team user
-    const pinDepartmentId = await this.findPinDepartment(rowData);
+    const pinDepartmentId = await this.findPinDepartment(pin);
     const departmentId = pinDepartmentId || (user && user.team ? user.team.department_id : null);
 
     // Step 3: Calculate Cost
@@ -125,7 +133,7 @@ class BillingService {
       call_type: callType,
       user_id: user ? user.id : null,
       department_id: pinDepartmentId,
-      pin: String(rowData.authorizationCodeValue || '').trim() || null,
+      pin,
       cost: cost,
       cmc_fac_code: rowData.clientMatterCode || rowData.authCodeDescription || null,
       status: status
