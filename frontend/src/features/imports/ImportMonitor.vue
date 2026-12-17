@@ -1,18 +1,5 @@
 <template>
   <div class="invoice-view p-4 md:p-8 space-y-8 animate-fade-in">
-    <!-- Top Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">CDR Import</p>
-          <h2 class="text-4xl font-black mb-2 tracking-tight">Import Monitor</h2>
-          <p class="text-white text-lg max-w-2xl font-medium">Files in the CDR import folders. Updates every 30 seconds.</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <FolderInput class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <p v-if="error" class="text-sm font-bold text-[#D72821] px-2">{{ error }}</p>
 
@@ -130,7 +117,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
-import { FolderInput, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import '../invoice/InvoiceEngine.css';
 

@@ -3,7 +3,7 @@
 const { Op } = require('sequelize');
 const db = require('../models');
 const { loadFacs, requireCucm } = require('./facLimit');
-const { logEvent } = require('./departmentEvents');
+const { logEvent, logAudit } = require('./departmentEvents');
 
 // Deskripsi dari "Authorization Code Name" CUCM: "123456_Test" menjadi "Test"; nama tanpa awalan PIN dipakai utuh.
 const descriptionOf = (fac, pin) => {
@@ -29,7 +29,7 @@ async function syncPins(pins, by, facs = null) {
     result.updated++;
     perDepartment.set(pin.department_id, (perDepartment.get(pin.department_id) || 0) + 1);
   }
-  for (const [id, n] of perDepartment) await logEvent(id, 'pin', `Synced from CUCM: ${n} PIN updated`, by);
+  for (const [id, n] of perDepartment) await logEvent(id, 'sync', `Synced from CUCM: ${n} PIN updated`, by);
   return result;
 }
 
@@ -63,6 +63,10 @@ async function syncUsers(by) {
 
   // Level PIN di Dept Profiles ikut disamakan dari daftar FAC yang sama (PIN yang sedang dibatasi dilewati)
   result.pins_updated = (await syncPins(await db.masterdepartmentpin.findAll(), by, facs)).updated;
+  // Sync manual selalu dicatat; auto sync (system) hanya bila ada yang berubah
+  if ((by && by !== 'system') || result.created || result.pins_updated) {
+    await logAudit('user', `Sync from CUCM: ${result.total} FAC, ${result.created} new user, ${result.pins_updated} PIN level updated`, by);
+  }
   return result;
 }
 

@@ -5,7 +5,7 @@ const { checkDepartments } = require('../services/departmentAlerts');
 const facLimit = require('../services/facLimit');
 const { syncPins } = require('../services/facSync');
 const cucm = require('../services/cucmService');
-const { logEvent } = require('../services/departmentEvents');
+const { logEvent, logAudit } = require('../services/departmentEvents');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RANGE = 1000;
@@ -57,6 +57,13 @@ const saveBudget = (departmentId, { amount, period }, who, transaction) => db.se
   `INSERT INTO master_department_budgets (department_id, period, amount, created_by, created_at) VALUES (:id, :period, :amount, :who, now())
    ON CONFLICT (department_id, period) DO UPDATE SET amount = EXCLUDED.amount, created_by = EXCLUDED.created_by, created_at = now()`,
   { replacements: { id: departmentId, period, amount, who }, transaction });
+
+// Riwayat kuota user untuk tagihan bulan lalu (master_department_pin_quotas). amount null = tanpa kuota.
+const saveQuotas = (pins, amount, who) => pins.length && db.sequelize.query(
+  `INSERT INTO master_department_pin_quotas (pin, period, amount, created_by, created_at)
+   SELECT unnest(ARRAY[:pins]::varchar[]), :period, :amount, :who, now()
+   ON CONFLICT (pin, period) DO UPDATE SET amount = EXCLUDED.amount, created_by = EXCLUDED.created_by, created_at = now()`,
+  { replacements: { pins, period: currentPeriod(), amount, who } });
 
 // Nama departemen jadi pengenalnya, jadi tidak boleh kembar (tanpa beda huruf besar/kecil)
 const assertNameFree = async (name, exceptId, transaction) => {
@@ -148,6 +155,7 @@ exports.createProfile = async (req, res) => {
       return dept.id;
     });
     await logEvent(id, 'profile', `Department created, monthly budget ${rupiah(budget.amount)} from ${monthLabel(budget.period)}`, by(req));
+    await logAudit('department', `Department "${profile.name}" created`, by(req));
     checkDepartments(id).catch(() => {});
     res.status(201).json({ id });
   } catch (error) {
@@ -185,10 +193,13 @@ exports.updateProfile = async (req, res) => {
         budgetNow = budget.period === currentPeriod();
         changes.push(`Monthly budget ${rupiah(before)} to ${rupiah(budget.amount)} from ${monthLabel(budget.period)}`);
       }
+      if (dept.name !== profile.name) changes.push(`Name "${dept.name}" to "${profile.name}"`);
       if (parseFloat(dept.alert_threshold) !== profile.alert_threshold) changes.push(`Alert threshold ${rupiah(dept.alert_threshold)} to ${rupiah(profile.alert_threshold)}`);
       await dept.update(profile, { transaction });
     });
     if (changes.length) await logEvent(id, 'profile', changes.join('; '), by(req));
+    const renamed = changes.find(c => c.startsWith('Name "'));
+    if (renamed) await logAudit('department', `Department renamed: ${renamed.slice(5)}`, by(req));
     // Jatah atau batas yang berubah bisa langsung memicu (atau mereset) email threshold
     checkDepartments(id).catch(() => {});
     // Budget bulan ini naik: PIN yang dibatasi karena jatah departemen dipulihkan bila sisanya kini positif
@@ -286,7 +297,9 @@ exports.addPins = async (req, res) => {
         { replacements: { id, pins: fresh } });
     }
 
-    if (fresh.length) await logEvent(id, 'pin', `${fresh.length} PIN added: ${fresh.slice(0, 5).join(', ')}${fresh.length > 5 ? ', ...' : ''}`, by(req));
+    // PIN yang pernah dihapus lalu didaftarkan lagi mulai tanpa kuota, bukan mewarisi kuota lamanya
+    await saveQuotas(fresh, null, by(req));
+    if (fresh.length) await logEvent(id, 'pin', `${fresh.length} PIN added: ${fresh.slice(0, 5).join(', ')}${fresh.length > 5 ? ', ...' : ''}`, by(req), fresh.length === 1 ? fresh[0] : null);
     // Deskripsi dan level PIN baru diambil dari CUCM bila terhubung; gagal tidak menggagalkan penambahan PIN.
     if (fresh.length && cucm.isConfigured()) {
       await syncPins(await db.masterdepartmentpin.findAll({ where: { pin: fresh } }), by(req)).catch(() => {});
@@ -329,8 +342,10 @@ exports.updatePin = async (req, res) => {
     if (changes.is_excluded !== undefined) notes.push(changes.is_excluded ? 'excluded from limit' : 'no longer excluded');
     const oldQuota = pin.user_quota === null ? null : parseFloat(pin.user_quota);
     const quotaChanged = changes.user_quota !== undefined && changes.user_quota !== oldQuota;
-    if (quotaChanged) notes.push(`user quota ${changes.user_quota === null ? 'removed' : rupiah(changes.user_quota)}`);
-    if (notes.length) await logEvent(pin.department_id, 'pin', `PIN ${pin.pin}: ${notes.join(', ')}`, by(req));
+    if (quotaChanged) await saveQuotas([pin.pin], changes.user_quota, by(req));
+    const quotaText = (q) => (q === null ? 'none' : rupiah(q));
+    if (quotaChanged) notes.push(`user quota ${quotaText(oldQuota)} to ${quotaText(changes.user_quota)}`);
+    if (notes.length) await logEvent(pin.department_id, 'pin', `PIN ${pin.pin}: ${notes.join(', ')}`, by(req), pin.pin);
     // Kuota atau Exclude yang berubah langsung berlaku: pulihkan yang kini di bawah kuota, batasi yang di atasnya. Gagal di CUCM tidak menggagalkan simpan.
     if (quotaChanged || (changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded)) {
       if (changes.is_excluded === true && pin.is_limited) await facLimit.restorePin(pin, by(req)).catch(() => {});
@@ -349,7 +364,7 @@ exports.deletePin = async (req, res) => {
     if (pin && pin.is_limited) throw fail(400, 'This PIN is limited in CUCM. Raise its user quota, tick Exclude or add temporary balance before removing it.');
     const count = await db.masterdepartmentpin.destroy({ where: { id: req.params.id } });
     if (!count) throw fail(404, 'PIN not found');
-    await logEvent(pin.department_id, 'pin', `PIN ${pin.pin} removed`, by(req));
+    await logEvent(pin.department_id, 'pin', `PIN ${pin.pin} removed`, by(req), pin.pin);
     res.json({ message: 'PIN deleted' });
   } catch (error) {
     sendError(res, error);
@@ -397,7 +412,7 @@ exports.getEvents = async (req, res) => {
   try {
     const rows = await db.masterdepartmentevent.findAll({
       where: { department_id: req.params.id },
-      attributes: ['id', 'type', 'message', 'created_by', 'created_at'],
+      attributes: ['id', 'type', 'message', 'created_by', 'created_at', 'pin'],
       order: [['created_at', 'DESC'], ['id', 'DESC']],
       limit: 200,
       raw: true

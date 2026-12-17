@@ -1,18 +1,5 @@
 <template>
   <div class="dashboard-view space-y-8 p-8 animate-fade-in">
-    <!-- Top Welcome Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Operational Summary</p>
-          <h2 class="text-4xl font-black mb-2">Billing Dashboard</h2>
-          <p class="text-white text-lg max-w-3xl">Real-time operational summary, call utilization trends, and abnormal activity alerts for {{ new Date().getFullYear() }}.</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <Activity class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <!-- KPI Cards -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -484,7 +471,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
-import { Activity, Search, AlertTriangle, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X, PhoneCall } from 'lucide-vue-next';
+import { Search, AlertTriangle, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X, PhoneCall } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store } from '../../store/billingStore';
 import './Dashboard.css';

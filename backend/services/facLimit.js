@@ -64,7 +64,7 @@ async function restorePin(pin, by) {
   requireCucm();
   const outcome = await restoreOne(pin, await loadFacs());
   const text = { restored: 'restored', kept: 'released, level set in CUCM kept', not_found: 'released, not in CUCM', failed: 'restore failed in CUCM' }[outcome];
-  await logEvent(pin.department_id, 'restore', `PIN ${pin.pin} excluded: ${text}`, by);
+  await logEvent(pin.department_id, 'restore', `PIN ${pin.pin} excluded: ${text}`, by, pin.pin);
   return outcome;
 }
 
@@ -182,7 +182,7 @@ async function limitOverUserQuota() {
   for (const pin of over) {
     const outcome = await limitOne(pin, facs, level, 'user');
     const note = outcome === 'limited' ? 'limited' : outcome === 'not_found' ? 'not in CUCM, not limited' : 'CUCM did not accept the change';
-    await logEvent(pin.department_id, 'limit', `PIN ${pin.pin} ${note}: monthly user quota ${rupiah(quotaOf(pin))} reached (used ${rupiah(cost.get(pin.pin))})`);
+    await logEvent(pin.department_id, 'limit', `PIN ${pin.pin} ${note}: monthly user quota ${rupiah(quotaOf(pin))} reached (used ${rupiah(cost.get(pin.pin))})`, null, pin.pin);
   }
 }
 

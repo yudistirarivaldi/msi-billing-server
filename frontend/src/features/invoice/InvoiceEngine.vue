@@ -20,19 +20,6 @@
       </div>
     </div>
 
-    <!-- Top Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Financial Engine</p>
-          <h2 class="text-4xl font-black mb-2 tracking-tight">Invoice Management</h2>
-          <p class="text-white text-lg max-w-2xl font-medium">Generate professional billing statements with one click</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <FileText class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <!-- Controls Row -->
     <div class="flex flex-wrap justify-between items-center gap-6 mb-8 px-2">
@@ -62,13 +49,6 @@
             class="bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl py-3 pl-11 pr-4 text-xs font-bold outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all w-72 shadow-sm"
           >
         </div>
-        <button 
-          @click="exportToCSV"
-          class="export-btn flex items-center gap-3 bg-[#D72821] hover:bg-[#b01e19] text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-[#D72821]/30 hover:scale-105 active:scale-95"
-        >
-          <Download class="w-4 h-4" />
-          <span>Export CSV</span>
-        </button>
       </div>
     </div>
 
@@ -187,7 +167,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
-import { Receipt, Search, Download, Calendar, FileText, ChevronLeft, ChevronRight, Printer } from 'lucide-vue-next';
+import { Receipt, Search, Calendar, ChevronLeft, ChevronRight, Printer } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store, monthOptions, yearOptions } from '../../store/billingStore';
 import BaseSelect from '../../components/BaseSelect.vue';
@@ -272,40 +252,6 @@ const paginatedInvoice = computed(() => {
 });
 
 const formatDuration = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
-
-const exportToCSV = () => {
-  const isDept = currentType.value === 'dept';
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const headers = ['#', 'Name', ...(isDept ? ['Budget (Rp)', 'Temp. balance used (Rp)', 'Over limit (Rp)'] : ['PIN', 'Department', 'Status now']), 'Total Calls', 'Total Duration', 'Total Cost (Rp)'];
-  const periodRow = ["", q(`Period: ${store.startMonth}/${store.startYear} to ${store.endMonth}/${store.endYear}`)].join(",");
-  
-  const csvRows = [
-    periodRow,
-    headers.join(","),
-    ...filteredInvoice.value.map((item, i) => [
-      i + 1,
-      q(getName(item)),
-      ...(isDept
-        ? [item.budget ? Math.round(item.budget.base) : '', item.budget ? Math.round(item.budget.topup_used) : '', item.budget ? Math.round(item.budget.over_limit) : '']
-        : [q(item.pin ? mask(item.pin) : ''), q(item.department || ''), q(userStatus(item))]),
-      item.total_calls,
-      q(formatDuration(item.total_duration)),
-      Math.round(parseFloat(item.total_cost))
-    ].join(","))
-  ];
-
-  const csvString = csvRows.join("\n");
-  const blob = new Blob(["\ufeff" + csvString], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  
-  const link = document.createElement("a");
-  link.setAttribute("href", url);
-  link.setAttribute("download", `invoice_${currentType.value}_${store.startMonth}-${store.startYear}_to_${store.endMonth}-${store.endYear}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
 
 watch([currentType, searchQuery], () => {
   currentPage.value = 1;

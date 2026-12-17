@@ -97,6 +97,31 @@
             </table>
           </section>
 
+          <section v-if="doc.quota?.length" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">User Quota Summary</h2>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2">Month</th>
+                  <th class="py-2 text-right">Monthly quota</th>
+                  <th class="py-2 text-right">Counted to quota</th>
+                  <th class="py-2 text-right">While excluded</th>
+                  <th class="py-2 text-right">Over quota</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="q in doc.quota" :key="q.period" class="border-b border-slate-100">
+                  <td class="py-1.5">{{ monthName(q.period) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ q.quota === null ? 'No quota' : rupiah(q.quota) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(q.used) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(q.excluded) }}</td>
+                  <td class="py-1.5 text-right tabular-nums" :class="q.over > 0 ? 'font-bold text-[#D72821]' : ''">{{ rupiah(q.over) }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="mt-1 text-[10px] text-slate-500">Over quota = calls made before the PIN was limited in CUCM.</p>
+          </section>
+
           <section v-if="doc.topups?.length" class="mt-8">
             <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Temporary Balance Log</h2>
             <table class="w-full text-xs">
@@ -114,6 +139,28 @@
                   <td class="py-1.5">{{ t.note || '-' }}</td>
                   <td class="py-1.5 font-bold">{{ t.created_by || '-' }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ rupiah(t.amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section v-if="doc.events?.length" class="mt-8">
+            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Activity Log</h2>
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2">Date &amp; Time</th>
+                  <th class="py-2">Type</th>
+                  <th class="py-2">Change</th>
+                  <th class="py-2">By</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(e, i) in doc.events" :key="i" class="border-b border-slate-100 align-top">
+                  <td class="py-1.5 tabular-nums whitespace-nowrap">{{ new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
+                  <td class="py-1.5 whitespace-nowrap">{{ eventLabels[e.type] || e.type }}</td>
+                  <td class="py-1.5">{{ e.message }}</td>
+                  <td class="py-1.5 font-bold">{{ e.created_by || 'system' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -155,6 +202,8 @@
                   <th class="py-2">PIN / Ext</th>
                   <th class="py-2 text-right">Calls</th>
                   <th class="py-2 text-right">Duration (h:m:s)</th>
+                  <th class="py-2 text-right">Quota</th>
+                  <th class="py-2 text-right">Over quota</th>
                   <th class="py-2 text-right">Cost</th>
                 </tr>
               </thead>
@@ -166,6 +215,8 @@
                   <td class="py-1.5 tabular-nums">{{ m.pin ? `PIN ${'•'.repeat(Math.max(m.pin.length - 2, 2))}${m.pin.length > 2 ? m.pin.slice(-2) : ''}` : `Ext ${m.caller_extension || '-'}` }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ m.total_calls }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ formatDuration(m.total_duration) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ m.quota === null ? '-' : rupiah(m.quota) }}</td>
+                  <td class="py-1.5 text-right tabular-nums" :class="m.over_quota > 0 ? 'font-bold text-[#D72821]' : ''">{{ m.quota === null ? '-' : rupiah(m.over_quota) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ rupiah(m.total_cost) }}</td>
                 </tr>
               </tbody>
@@ -244,7 +295,24 @@ const formatDateTime = (iso) => iso
   ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   : '-';
 
-const print = () => window.print();
+const monthName = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+const eventLabels = { limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile', sync: 'CUCM Sync' };
+
+// Nama file "Save as PDF" diambil browser dari judul halaman: Invoice - <penerima> - <periode> - <tanggal cetak>
+const pdfName = computed(() => {
+  if (!doc.value) return 'Invoice';
+  const today = new Date();
+  return `Invoice - ${doc.value.entity.name} - ${periodLabel.value} - ${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+    .replace(/[\\/:*?"<>|]/g, '-');
+});
+
+const print = () => {
+  const title = document.title;
+  document.title = pdfName.value;
+  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+  window.print();
+};
 </script>
 
 <style>

@@ -36,7 +36,16 @@ const title = computed(() => {
   return {
     Dashboard: 'Billing Dashboard',
     Invoice: 'Invoice Engine',
-    Analytics: 'Cost Analytics'
+    Analytics: 'Cost Analytics',
+    DepartmentProfiles: 'Department Profiles',
+    MasterCallTypes: 'Call Types',
+    MasterDepartments: 'Departments',
+    MasterTeams: 'Teams',
+    MasterUsers: 'Users',
+    Accounts: 'Accounts',
+    CallLogs: 'Call Logs',
+    ImportMonitor: 'Import Monitor',
+    AuditLog: 'Audit Log'
   }[route.name] || 'Billing System';
 });
 </script>

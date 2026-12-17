@@ -17,19 +17,6 @@
       </div>
     </div>
 
-    <!-- Top Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Call Records</p>
-          <h2 class="text-4xl font-black mb-2 tracking-tight">Call Logs</h2>
-          <p class="text-white text-lg max-w-2xl font-medium">Every call imported from CUCM, with its original CDR record</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <ScrollText class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <!-- Controls Row -->
     <div class="flex flex-wrap justify-between items-center gap-6 mb-8 px-2">
@@ -50,7 +37,6 @@
       </div>
 
       <div class="flex items-center gap-4 relative z-20">
-        <BaseSelect v-model="status" :options="statusOptions" class="w-40" aria-label="Status" />
         <div class="relative group">
           <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600 dark:text-slate-400 group-focus-within:text-[#D72821] transition-all" />
           <input
@@ -80,7 +66,6 @@
               <th class="p-5 text-center">Type</th>
               <th class="p-5">Duration</th>
               <th class="p-5 text-right">Cost</th>
-              <th class="p-5 text-center">Status</th>
               <th class="p-5 text-center pr-8 w-28">Record</th>
             </tr>
           </thead>
@@ -115,18 +100,6 @@
               <td class="p-5 text-right font-black text-[#D72821] tabular-nums text-base whitespace-nowrap">
                 Rp {{ parseFloat(c.cost).toLocaleString('en-US', { maximumFractionDigits: 2 }) }}
               </td>
-              <td class="p-5 text-center">
-                <span
-                  :class="[
-                    'px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase border',
-                    c.status === 'Normal'
-                      ? 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/10'
-                      : 'bg-[#D72821]/10 text-[#D72821] border-[#D72821]/10'
-                  ]"
-                >
-                  {{ c.status }}
-                </span>
-              </td>
               <td class="p-5 text-center pr-8">
                 <button
                   @click="openRaw(c)"
@@ -138,7 +111,7 @@
               </td>
             </tr>
             <tr v-if="!isLoading && calls.length === 0">
-              <td colspan="9" class="p-12 text-center text-slate-500 text-xs italic">No calls match this period and filters</td>
+              <td colspan="8" class="p-12 text-center text-slate-500 text-xs italic">No calls match this period and filters</td>
             </tr>
           </tbody>
         </table>
@@ -219,12 +192,11 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
-import { Search, ScrollText, FileJson, ChevronLeft, ChevronRight, X } from 'lucide-vue-next';
+import { Search, FileJson, ChevronLeft, ChevronRight, X } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store, monthOptions, yearOptions } from '../../store/billingStore';
 import BaseSelect from '../../components/BaseSelect.vue';
 
-const statusOptions = [{ value: '', label: 'All statuses' }, { value: 'Normal', label: 'Normal' }, { value: 'Abnormal', label: 'Abnormal' }];
 import '../invoice/InvoiceEngine.css';
 
 const thisYear = new Date().getFullYear();
@@ -247,7 +219,6 @@ const total = ref(0);
 const page = ref(1);
 const search = ref('');
 const callType = ref('');
-const status = ref('');
 const isLoading = ref(false);
 
 const totalPages = computed(() => Math.ceil(total.value / limit) || 1);
@@ -270,7 +241,7 @@ const fetchCalls = async () => {
     const res = await axios.get('/reports/call-logs', {
       params: {
         startMonth: store.startMonth, startYear: store.startYear, endMonth: store.endMonth, endYear: store.endYear,
-        search: search.value || undefined, callType: callType.value || undefined, status: status.value || undefined,
+        search: search.value || undefined, callType: callType.value || undefined,
         page: page.value, limit
       }
     });
@@ -292,7 +263,7 @@ watch(search, () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { page.value === 1 ? fetchCalls() : (page.value = 1); }, 300);
 });
-watch([callType, status, () => store.startMonth, () => store.startYear, () => store.endMonth, () => store.endYear], () => {
+watch([callType, () => store.startMonth, () => store.startYear, () => store.endMonth, () => store.endYear], () => {
   page.value === 1 ? fetchCalls() : (page.value = 1);
 });
 watch(page, fetchCalls);

@@ -8,19 +8,6 @@
       <p class="font-black tracking-wide text-sm">{{ notification.message }}</p>
     </div>
 
-    <!-- Top Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Budget &amp; Access</p>
-          <h2 class="text-4xl font-black mb-2 tracking-tight">Department Profiles</h2>
-          <p class="text-white text-lg max-w-2xl font-medium">Monthly budget, PINs and spending breakdown per department</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <LayoutGrid class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <div class="flex flex-wrap justify-between items-end gap-4">
       <div class="relative">
@@ -450,18 +437,11 @@
             <p v-if="!events" class="text-xs text-slate-500">Loading...</p>
             <p v-else-if="events.length === 0" class="text-xs text-slate-500">No events yet. Only actions from now on are recorded.</p>
             <template v-else>
-              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events by scope">
-                <button v-for="f in scopeFilters" :key="f.value" type="button" @click="scopeFilter = f.value" :aria-pressed="scopeFilter === f.value"
-                        class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
-                        :class="scopeFilter === f.value ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
-                  {{ f.label }} ({{ f.value ? events.filter(e => scopeOf(e) === f.value).length : events.length }})
-                </button>
-              </div>
-              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events by type">
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events">
                 <button v-for="f in eventFilters" :key="f.value" type="button" @click="eventFilter = f.value" :aria-pressed="eventFilter === f.value"
                         class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
-                        :class="eventFilter === f.value ? 'bg-slate-700 border-slate-700 text-white dark:bg-white/15 dark:border-white/15' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
-                  {{ f.label }} ({{ f.value ? scopedEvents.filter(e => e.type === f.value).length : scopedEvents.length }})
+                        :class="eventFilter === f.value ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
+                  {{ f.label }} ({{ events.filter(f.match).length }})
                 </button>
               </div>
               <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">No events for this filter.</p>
@@ -530,7 +510,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next';
+import { LayoutGrid, Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import PinPicker from '../../components/PinPicker.vue';
@@ -629,16 +609,20 @@ const tabs = computed(() => [
   { value: 'usage', label: 'Usage' },
   { value: 'events', label: 'Event Logs' }
 ]);
-const eventLabels = { topup: 'Temp. balance', limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile' };
-const eventFilters = [{ value: '', label: 'All' }, ...Object.entries(eventLabels).map(([value, label]) => ({ value, label }))];
-const eventFilter = ref('');
+const eventLabels = { topup: 'Temp. balance', limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile', sync: 'CUCM Sync' };
 const eventScopes = { department: 'Department', user: 'User', cucm: 'CUCM Sync' };
-// shortcut: scope ditebak dari teks pesan karena event tidak menyimpan scope; kalau teks logEvent di backend berubah, sesuaikan di sini atau simpan scope di tabel.
-const scopeOf = (e) => /^Synced from CUCM/.test(e.message) ? 'cucm' : /^PIN \d|user quota/i.test(e.message) ? 'user' : 'department';
-const scopeFilters = [{ value: '', label: 'All' }, ...Object.entries(eventScopes).map(([value, label]) => ({ value, label }))];
-const scopeFilter = ref('');
-const scopedEvents = computed(() => (events.value || []).filter(e => !scopeFilter.value || scopeOf(e) === scopeFilter.value));
-const shownEvents = computed(() => scopedEvents.value.filter(e => !eventFilter.value || e.type === eventFilter.value));
+// User = event tentang PIN (kolom pin terisi, atau tipe PIN seperti tambah beberapa PIN sekaligus)
+const scopeOf = (e) => e.type === 'sync' ? 'cucm' : e.pin || e.type === 'pin' ? 'user' : 'department';
+// Filter ringkas; Limit memuat Restore (pasangannya). CUCM Sync hanya tampil di All.
+const eventFilters = [
+  { value: '', label: 'All', match: () => true },
+  { value: 'department', label: 'Department', match: e => scopeOf(e) === 'department' },
+  { value: 'user', label: 'User', match: e => scopeOf(e) === 'user' },
+  { value: 'limit', label: 'Limit', match: e => e.type === 'limit' || e.type === 'restore' },
+  { value: 'topup', label: 'Temp. balance', match: e => e.type === 'topup' }
+];
+const eventFilter = ref('');
+const shownEvents = computed(() => (events.value || []).filter(eventFilters.find(f => f.value === eventFilter.value).match));
 // Gaya tabel bersama (Usage, Event Logs, rincian PIN)
 const tblWrap = 'overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10';
 const tblHead = 'bg-slate-50 dark:bg-white/[0.03] text-left text-[10px] font-black uppercase tracking-widest text-slate-500';
@@ -690,7 +674,6 @@ const openModal = async (dept = null) => {
   usage.value = null;
   events.value = null;
   eventFilter.value = '';
-  scopeFilter.value = '';
   pinsList.value = [];
   pinResult.value = '';
   pinQuery.value = '';

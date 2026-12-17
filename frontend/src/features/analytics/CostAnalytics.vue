@@ -20,19 +20,6 @@
       </div>
     </div>
 
-    <!-- Top Banner -->
-    <div class="glass-red rounded-[2.5rem] p-8 text-white relative overflow-hidden group shadow-[0_20px_50px_rgba(215,40,33,0.2)] border border-white/10">
-      <div class="relative z-10 flex flex-col md:flex-row justify-between items-center gap-8">
-        <div>
-          <p class="text-white font-bold uppercase tracking-[0.2em] text-[10px] mb-2">Analytical Intelligence</p>
-          <h2 class="text-4xl font-black mb-2 tracking-tight">Cost Analytics</h2>
-          <p class="text-white text-lg max-w-2xl font-medium">Deep dive into communication expenses and usage patterns.</p>
-        </div>
-        <div class="hidden lg:block opacity-20">
-          <TrendingUp class="w-32 h-32" />
-        </div>
-      </div>
-    </div>
 
     <!-- Main KPIs -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -359,7 +346,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { 
-  PieChart, Trophy, DollarSign, TrendingDown, Zap, Calendar, TrendingUp, Phone, Clock, ArrowUpRight,
+  PieChart, Trophy, DollarSign, TrendingDown, Zap, Calendar, Phone, Clock, ArrowUpRight,
   Search as SearchIcon, X as XIcon, ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon
 } from 'lucide-vue-next';
 import axios from '../../utils/axios';

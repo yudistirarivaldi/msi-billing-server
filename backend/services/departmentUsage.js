@@ -9,16 +9,15 @@ const monthRange = (month, year) => ({
 });
 
 // Departemen sebuah panggilan: dari PIN bila ada, kalau tidak dari team user. department_id kosong = tidak terpetakan.
-// budget=true: pemakaian PIN yang di-Exclude tidak masuk total_cost (tidak memakan jatah), tapi tetap tercatat di excluded_cost.
+// budget=true: panggilan PIN yang sedang di-Exclude saat import (c.is_excluded) tidak masuk total_cost (tidak memakan jatah), tapi tetap tercatat di excluded_cost.
 // Tanpa budget (laporan/tagihan) total_cost memuat semua panggilan.
 const usageByDepartment = (start, end, { budget = false } = {}) => db.sequelize.query(
   `SELECT COALESCE(c.department_id, t.department_id) AS department_id,
           SUM(c.duration) AS total_duration,
-          COALESCE(SUM(c.cost) FILTER (WHERE ${budget ? 'NOT COALESCE(p.is_excluded, false)' : 'true'}), 0) AS total_cost,
-          COALESCE(SUM(c.cost) FILTER (WHERE COALESCE(p.is_excluded, false)), 0) AS excluded_cost,
+          COALESCE(SUM(c.cost) FILTER (WHERE ${budget ? 'NOT c.is_excluded' : 'true'}), 0) AS total_cost,
+          COALESCE(SUM(c.cost) FILTER (WHERE c.is_excluded), 0) AS excluded_cost,
           COUNT(c.id) AS total_calls
    FROM calls_processed c
-   LEFT JOIN master_department_pins p ON p.pin = c.pin
    LEFT JOIN master_users_extensions u ON u.id = c.user_id
    LEFT JOIN master_teams t ON t.id = u.team_id
    WHERE c.normalized_time BETWEEN :start AND :end
@@ -84,13 +83,13 @@ async function budgetStatus(onlyId) {
   });
 }
 
-// Biaya bulan berjalan per PIN (semua panggilan PIN), untuk kuota user bulanan.
+// Biaya bulan berjalan per PIN untuk kuota user bulanan. Panggilan saat PIN di-Exclude tidak dihitung.
 const monthCostByPin = async () => {
   const now = new Date();
   const { start, end } = monthRange(now.getMonth() + 1, now.getFullYear());
   return new Map((await db.sequelize.query(
     `SELECT pin, SUM(cost) AS cost FROM calls_processed
-     WHERE pin IS NOT NULL AND pin <> '' AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
+     WHERE pin IS NOT NULL AND pin <> '' AND NOT is_excluded AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
     { replacements: { start, end }, type: QueryTypes.SELECT }
   )).map(r => [r.pin, parseFloat(r.cost)]));
 };

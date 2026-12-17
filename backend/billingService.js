@@ -74,11 +74,10 @@ class BillingService {
     return user ? user.pin : null;
   }
 
-  // Mengembalikan department_id pemilik PIN. clientMatterCode tidak dipakai.
-  static async findPinDepartment(pin) {
+  // Baris Dept Profiles pemilik PIN (department_id, is_excluded). clientMatterCode tidak dipakai.
+  static async findPinProfile(pin) {
     if (!pin) return null;
-    const row = await db.masterdepartmentpin.findOne({ where: { pin } });
-    return row ? row.department_id : null;
+    return db.masterdepartmentpin.findOne({ where: { pin }, attributes: ['department_id', 'is_excluded'] });
   }
 
   // Orchestrator: Proses satu record CDR
@@ -94,7 +93,8 @@ class BillingService {
     const user = await this.mapUser(rowData.origDeviceName, pin);
 
     // Step 2b: Departemen dari PIN (didahulukan) atau dari team user
-    const pinDepartmentId = await this.findPinDepartment(pin);
+    const pinProfile = await this.findPinProfile(pin);
+    const pinDepartmentId = pinProfile ? pinProfile.department_id : null;
     const departmentId = pinDepartmentId || (user && user.team ? user.team.department_id : null);
 
     // Step 3: Calculate Cost
@@ -136,7 +136,9 @@ class BillingService {
       pin,
       cost: cost,
       cmc_fac_code: rowData.clientMatterCode || rowData.authCodeDescription || null,
-      status: status
+      status: status,
+      // Status Exclude saat import: panggilan sebelum PIN di-Exclude tetap memotong budget
+      is_excluded: pinProfile ? pinProfile.is_excluded : false
     };
   }
 }

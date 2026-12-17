@@ -13,7 +13,8 @@ module.exports = (sequelize, DataTypes) => {
     department_id: { type: DataTypes.UUID, allowNull: false },
     type: { type: DataTypes.STRING(30), allowNull: false },
     message: { type: DataTypes.STRING(500), allowNull: false },
-    created_by: { type: DataTypes.STRING(100), allowNull: true }
+    created_by: { type: DataTypes.STRING(100), allowNull: true },
+    pin: { type: DataTypes.STRING(32), allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartmentevent',

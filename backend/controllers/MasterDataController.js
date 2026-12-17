@@ -2,6 +2,12 @@ const db = require('../models');
 const { syncUsers } = require('../services/facSync');
 const { loadFacs, requireCucm } = require('../services/facLimit');
 const cucm = require('../services/cucmService');
+const { logEvent, logAudit } = require('../services/departmentEvents');
+
+const by = (req) => req.user?.username || null;
+const fmtRate = (n) => `Rp ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })}/s`;
+// "a to b" untuk field yang berubah, dipakai di pesan Audit Log
+const diff = (label, before, after) => (String(before ?? '-') === String(after ?? '-') ? null : `${label} ${before ?? '-'} to ${after ?? '-'}`);
 
 // === MASTER CALL TYPES ===
 const sameNameType = (name) => db.mastercalltype.findOne({
@@ -80,6 +86,7 @@ exports.createCallType = async (req, res) => {
       await saveRules(created.id, parsed.rules, transaction);
       return created;
     });
+    await logAudit('call_type', `Call type "${name}" created: ${fmtRate(type.rate_per_second)}, levels ${parsed.rules.map(r => r.value).join(', ') || '-'}, ${scope}`, by(req));
     res.status(201).json(await withRules(type.id));
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -106,24 +113,36 @@ exports.updateCallType = async (req, res) => {
     // rules tidak dikirim = aturan lama dibiarkan; dikirim = diganti seluruhnya
     const parsed = req.body.rules === undefined ? null : parseRules(req.body.rules);
     if (parsed && parsed.error) return res.status(400).json({ message: parsed.error });
-    const rate = req.body.rate_per_second === undefined ? { rate: type.rate_per_second } : parseRate(req.body.rate_per_second);
-    if (rate.error) return res.status(400).json({ message: rate.error });
+    const newRate = req.body.rate_per_second === undefined ? { rate: type.rate_per_second } : parseRate(req.body.rate_per_second);
+    if (newRate.error) return res.status(400).json({ message: newRate.error });
     const scope = req.body.scope ?? type.scope;
     if (!SCOPES.includes(scope)) return res.status(400).json({ message: 'Scope must be Internal, National or International' });
 
+    const before = (await withRules(type.id)).toJSON();
     await db.sequelize.transaction(async (transaction) => {
       await type.update({
         name,
         description: req.body.description === undefined ? type.description : (req.body.description || null),
         scope,
-        rate_per_second: rate.rate,
+        rate_per_second: newRate.rate,
         is_active: req.body.is_active === undefined ? type.is_active : !!req.body.is_active
       }, { transaction });
       if (parsed) {
         await saveRules(type.id, parsed.rules, transaction);
       }
     });
-    res.json(await withRules(type.id));
+    const after = (await withRules(type.id)).toJSON();
+    const levels = (t) => t.rules.map(r => r.value).join(', ') || 'none';
+    const changes = [
+      diff('name', before.name, after.name),
+      diff('rate', fmtRate(before.rate_per_second), fmtRate(after.rate_per_second)),
+      diff('levels', levels(before), levels(after)),
+      diff('scope', before.scope, after.scope),
+      diff('active', before.is_active ? 'yes' : 'no', after.is_active ? 'yes' : 'no'),
+      diff('description', before.description, after.description)
+    ].filter(Boolean);
+    if (changes.length) await logAudit('call_type', `Call type "${after.name}": ${changes.join('; ')}`, by(req));
+    res.json(after);
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message });
   }
@@ -139,6 +158,7 @@ exports.deleteCallType = async (req, res) => {
     await db.sequelize.transaction(async (transaction) => {
       await type.destroy({ transaction });
     });
+    await logAudit('call_type', `Call type "${type.name}" deleted`, by(req));
     res.json({ message: 'Call type deleted successfully' });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
@@ -227,6 +247,7 @@ exports.createUser = async (req, res) => {
     const facUuid = await cucm.addFac({ name: facName, code: data.pin, level: data.authorization_level }).catch((e) => { throw cucmRejected(e); });
     const user = await db.masterusersextension.create({ ...data, fac_uuid: facUuid, fac_name: facName, in_cucm: true });
     await linkCallsToUser(user);
+    await logAudit('user', `User PIN ${user.pin} (${user.name || 'no name'}) added, level ${user.authorization_level}, FAC "${facName}" created in CUCM`, by(req));
     res.status(201).json(user);
   } catch (error) {
     userError(res, error);
@@ -245,6 +266,7 @@ exports.updateUser = async (req, res) => {
       return res.status(400).json({ message: 'PIN is a CUCM FAC code and cannot be changed. Delete the user and add a new one.' });
     }
     const level = data.authorization_level;
+    const old = { pin: user.pin, name: user.name, level: user.authorization_level };
     if (level !== undefined && level !== user.authorization_level) {
       requireCucm();
       const pin = await db.masterdepartmentpin.findOne({ where: { pin: user.pin } });
@@ -259,6 +281,14 @@ exports.updateUser = async (req, res) => {
     }
     await user.update(data);
     await linkCallsToUser(user);
+    const changes = [diff('PIN', old.pin, user.pin), diff('name', old.name, user.name), diff('level', old.level, user.authorization_level)].filter(Boolean);
+    if (changes.length) {
+      await logAudit('user', `User PIN ${user.pin}: ${changes.join('; ')}`, by(req));
+      // Level diubah dari menu Users ikut tercatat di Event Logs departemen pemilik PIN
+      const levelChange = diff('level', old.level, user.authorization_level);
+      const deptPin = levelChange && await db.masterdepartmentpin.findOne({ where: { pin: user.pin }, attributes: ['department_id'] });
+      if (deptPin) await logEvent(deptPin.department_id, 'pin', `PIN ${user.pin}: ${levelChange} (Users menu)`, by(req), user.pin);
+    }
     res.json(user);
   } catch (error) {
     userError(res, error);
@@ -286,6 +316,7 @@ exports.deleteUser = async (req, res) => {
       if (fac) await cucm.removeFac(fac).catch((e) => { throw cucmRejected(e); });
     }
     await user.destroy();
+    await logAudit('user', `User PIN ${user.pin} (${user.name || 'no name'}) deleted${user.in_cucm ? ', FAC removed from CUCM' : ''}`, by(req));
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
     userError(res, error);
@@ -317,6 +348,7 @@ exports.createDepartment = async (req, res) => {
     if (!String(req.body.name || '').trim()) return res.status(400).json({ message: 'Name is required' });
     if (await departmentNameTaken(req.body.name)) return res.status(409).json({ message: 'Department name already exists' });
     const dept = await db.masterdepartment.create({ name: String(req.body.name).trim() });
+    await logAudit('department', `Department "${dept.name}" created`, by(req));
     res.status(201).json(dept);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -328,8 +360,13 @@ exports.updateDepartment = async (req, res) => {
     const { id } = req.params;
     if (!String(req.body.name || '').trim()) return res.status(400).json({ message: 'Name is required' });
     if (await departmentNameTaken(req.body.name, id)) return res.status(409).json({ message: 'Department name already exists' });
+    const before = await db.masterdepartment.findByPk(id, { attributes: ['name'] });
     await db.masterdepartment.update({ name: String(req.body.name).trim() }, { where: { id } });
     const updated = await db.masterdepartment.findByPk(id);
+    if (before && updated && before.name !== updated.name) {
+      await logAudit('department', `Department renamed: "${before.name}" to "${updated.name}"`, by(req));
+      await logEvent(id, 'profile', `Name "${before.name}" to "${updated.name}"`, by(req));
+    }
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -343,7 +380,10 @@ exports.deleteDepartment = async (req, res) => {
     if (await db.masterdepartmentpin.count({ where: { department_id: id, is_limited: true } })) {
       return res.status(400).json({ error: 'This department has PINs limited in CUCM. Add temporary balance, raise the user quota or tick Exclude before deleting.' });
     }
+    const dept = await db.masterdepartment.findByPk(id, { attributes: ['name'] });
     await db.masterdepartment.destroy({ where: { id } });
+    // Event Logs departemen ikut terhapus; Audit Log tetap menyimpan jejaknya
+    if (dept) await logAudit('department', `Department "${dept.name}" deleted`, by(req));
     res.json({ message: 'Department deleted successfully' });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -366,6 +406,8 @@ exports.getTeams = async (req, res) => {
 exports.createTeam = async (req, res) => {
   try {
     const team = await db.masterteam.create(req.body);
+    const dept = team.department_id && await db.masterdepartment.findByPk(team.department_id, { attributes: ['name'] });
+    await logAudit('team', `Team "${team.name}" created${dept ? `, department "${dept.name}"` : ''}`, by(req));
     res.status(201).json(team);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -375,10 +417,14 @@ exports.createTeam = async (req, res) => {
 exports.updateTeam = async (req, res) => {
   try {
     const { id } = req.params;
+    const include = [{ model: db.masterdepartment, as: 'department' }];
+    const before = await db.masterteam.findByPk(id, { include });
     await db.masterteam.update(req.body, { where: { id } });
-    const updated = await db.masterteam.findByPk(id, {
-      include: [{ model: db.masterdepartment, as: 'department' }]
-    });
+    const updated = await db.masterteam.findByPk(id, { include });
+    const changes = before && updated
+      ? [diff('name', before.name, updated.name), diff('department', before.department?.name, updated.department?.name)].filter(Boolean)
+      : [];
+    if (changes.length) await logAudit('team', `Team "${updated.name}": ${changes.join('; ')}`, by(req));
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -388,9 +434,22 @@ exports.updateTeam = async (req, res) => {
 exports.deleteTeam = async (req, res) => {
   try {
     const { id } = req.params;
+    const team = await db.masterteam.findByPk(id, { attributes: ['name'] });
     await db.masterteam.destroy({ where: { id } });
+    if (team) await logAudit('team', `Team "${team.name}" deleted`, by(req));
     res.json({ message: 'Team deleted successfully' });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+};
+
+// === AUDIT LOG ===
+// shortcut: hanya 1000 terbaru (filter area opsional); tambah paging bila riwayat perlu dibuka lebih jauh.
+exports.getAuditLogs = async (req, res) => {
+  try {
+    const where = req.query.area ? { area: String(req.query.area) } : {};
+    res.json(await db.auditlog.findAll({ where, order: [['created_at', 'DESC'], ['id', 'DESC']], limit: 1000 }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 };

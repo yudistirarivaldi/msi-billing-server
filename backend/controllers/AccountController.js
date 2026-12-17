@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
 const { User } = require('../models');
+const { logAudit } = require('../services/departmentEvents');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sendError = (res, error) => res.status(error.status || 500).json({ message: error.message });
@@ -32,6 +33,7 @@ const parseAccount = async (body, id) => {
 exports.createAccount = async (req, res) => {
   try {
     const user = await User.create(await parseAccount(req.body));
+    await logAudit('account', `Account "${user.username}" (${user.email}) created`, req.user?.username);
     res.status(201).json({ id: user.id, username: user.username, email: user.email });
   } catch (error) {
     sendError(res, error);
@@ -43,7 +45,14 @@ exports.updateAccount = async (req, res) => {
     const user = await User.findByPk(req.params.id);
     if (!user) throw fail(404, 'Account not found');
     const { username, email, password } = await parseAccount(req.body, user.id);
+    const changes = [
+      user.username !== username && `username "${user.username}" to "${username}"`,
+      user.email !== email && `email ${user.email} to ${email}`,
+      password && 'password changed'
+    ].filter(Boolean);
+    const oldName = user.username;
     await user.update(password ? { username, email, password } : { username, email });
+    if (changes.length) await logAudit('account', `Account "${oldName}": ${changes.join('; ')}`, req.user?.username);
     res.json({ id: user.id, username: user.username, email: user.email });
   } catch (error) {
     sendError(res, error);
@@ -56,6 +65,7 @@ exports.deleteAccount = async (req, res) => {
     if (!user) throw fail(404, 'Account not found');
     if (user.id === req.user.id) throw fail(400, 'You cannot delete the account you are signed in with');
     await user.destroy();
+    await logAudit('account', `Account "${user.username}" deleted`, req.user?.username);
     res.json({ message: 'Account deleted' });
   } catch (error) {
     sendError(res, error);

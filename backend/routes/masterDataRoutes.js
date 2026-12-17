@@ -49,4 +49,7 @@ router.post('/accounts', AccountController.createAccount);
 router.put('/accounts/:id', AccountController.updateAccount);
 router.delete('/accounts/:id', AccountController.deleteAccount);
 
+// --- Audit Log (riwayat perubahan master data) ---
+router.get('/audit-logs', MasterDataController.getAuditLogs);
+
 module.exports = router;

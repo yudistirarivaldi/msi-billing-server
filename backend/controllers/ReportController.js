@@ -1,7 +1,7 @@
 const fs = require('fs-extra');
 const path = require('path');
 const log = require('../logger').child({ label: 'REPORT' });
-const { usageByDepartment, monthSummary } = require('../services/departmentUsage');
+const { usageByDepartment, monthSummary, monthRange, periodKey } = require('../services/departmentUsage');
 const db = require('../models');
 const { callsprocessed: CallsProcessed, masterusersextension: MasterUsersExtension, cdrraw: CdrRaw, masterdepartment: MasterDepartment, masterteam: MasterTeam, sequelize } = require('../models');
 const { Op, fn, col, json, QueryTypes } = require('sequelize');
@@ -87,6 +87,37 @@ const budgetSummaries = async (sMonth, sYear, eMonth, eYear) => {
     return total;
 };
 
+// Kuota user per PIN tiap bulan dalam rentang: Map pin -> [{ period, quota, used, excluded, over }].
+// quota = kuota yang berlaku bulan itu (riwayat, null = tanpa kuota); used = biaya yang dihitung ke kuota; excluded = biaya saat PIN di-Exclude.
+const quotaByMonth = async (pins, sMonth, sYear, eMonth, eYear) => {
+    const out = new Map(pins.map(p => [p, []]));
+    if (pins.length === 0) return out;
+    let m = parseInt(sMonth, 10), y = parseInt(sYear, 10), guard = 0;
+    while ((y < eYear || (y == eYear && m <= eMonth)) && guard++ < 60) {
+        const period = periodKey(m, y);
+        const { start, end } = monthRange(m, y);
+        const [quotas, usage] = await Promise.all([
+            sequelize.query(
+                `SELECT DISTINCT ON (pin) pin, amount FROM master_department_pin_quotas
+                 WHERE pin IN (:pins) AND period <= :period ORDER BY pin, period DESC`,
+                { replacements: { pins, period }, type: QueryTypes.SELECT }),
+            sequelize.query(
+                `SELECT pin, COALESCE(SUM(cost) FILTER (WHERE NOT is_excluded), 0) AS used, COALESCE(SUM(cost) FILTER (WHERE is_excluded), 0) AS excluded
+                 FROM calls_processed WHERE pin IN (:pins) AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
+                { replacements: { pins, start, end }, type: QueryTypes.SELECT })
+        ]);
+        const quotaOf = new Map(quotas.map(q => [q.pin, q.amount === null ? null : parseFloat(q.amount)]));
+        const usageOf = new Map(usage.map(u => [u.pin, u]));
+        for (const pin of pins) {
+            const quota = quotaOf.get(pin) ?? null;
+            const used = parseFloat(usageOf.get(pin)?.used || 0);
+            out.get(pin).push({ period, quota, used, excluded: parseFloat(usageOf.get(pin)?.excluded || 0), over: quota === null ? 0 : Math.max(0, used - quota) });
+        }
+        if (++m > 12) { m = 1; y++; }
+    }
+    return out;
+};
+
 class ReportController {
     // Invoice per User: per PIN (atau ekstensi untuk panggilan tanpa PIN)
     getInvoicePerUser = async (req, res) => {
@@ -160,7 +191,7 @@ class ReportController {
                 include: [{ model: MasterTeam, as: 'team', attributes: [], required: false }]
             };
 
-            let filter, entity;
+            let filter, entity, quota = null;
             if (type === 'user') {
                 filter = callerWhere(id);
                 if (!filter) return res.status(400).json({ success: false, message: 'id must be pin:<pin> or ext:<extension>' });
@@ -170,6 +201,8 @@ class ReportController {
                     // Departemen mengikuti departemen PIN di Dept Profiles
                     const pinDept = await db.masterdepartmentpin.findOne({ where: { pin }, include: [{ model: MasterDepartment, as: 'department', attributes: ['name'] }] });
                     entity = { name: u?.name || `PIN ${pin}`, code: pin, pin, team: u?.team?.name || null, department: pinDept?.department?.name || null };
+                    // Kuota user hanya untuk PIN yang terdaftar di Dept Profiles
+                    if (pinDept) quota = (await quotaByMonth([pin], sMonth, sYear, eMonth, eYear)).get(pin);
                 } else {
                     const ext = id.slice(4);
                     entity = { name: `Ext ${ext || '-'} (no PIN)`, extension: ext };
@@ -205,6 +238,13 @@ class ReportController {
                 });
             } else {
                 members = await usageByCaller(startDate, endDate, { dept: id === 'unassigned' ? null : id });
+                // Kuota dan lewat kuota per PIN, dijumlah untuk tiap bulan dalam rentang (bulan tanpa kuota tidak ikut)
+                const quotas = await quotaByMonth(members.filter(m => m.pin).map(m => m.pin), sMonth, sYear, eMonth, eYear);
+                members = members.map((m) => {
+                    const months = (m.pin && quotas.get(m.pin)) || [];
+                    const withQuota = months.filter(q => q.quota !== null);
+                    return { ...m, quota: withQuota.length ? withQuota.reduce((n, q) => n + q.quota, 0) : null, over_quota: withQuota.reduce((n, q) => n + q.over, 0) };
+                });
             }
 
             const totals = byType.reduce((t, r) => ({
@@ -214,7 +254,7 @@ class ReportController {
             }), { calls: 0, duration: 0, cost: 0 });
 
             // Invoice departemen: pemakaian dipecah menurut budget tiap bulan (dalam budget, talangan terpakai, lewat batas, PIN Exclude, tanpa budget)
-            let budget = null, topups = null;
+            let budget = null, topups = null, events = null;
             if (type === 'dept' && id !== 'unassigned') {
                 const sum = (await budgetSummaries(sMonth, sYear, eMonth, eYear)).get(id);
                 if (sum && (sum.base > 0 || sum.topup > 0)) budget = sum;
@@ -223,9 +263,14 @@ class ReportController {
                     where: { department_id: id, created_at: { [Op.between]: [startDate, endDate] } },
                     attributes: ['amount', 'note', 'created_by', 'created_at'], order: [['created_at', 'ASC']], raw: true
                 })).map(t => ({ ...t, amount: parseFloat(t.amount) }));
+                // Perubahan PIN, kuota, Exclude, budget, dan pembatasan di CUCM selama periode (top up sudah di log sendiri)
+                events = await db.masterdepartmentevent.findAll({
+                    where: { department_id: id, type: { [Op.ne]: 'topup' }, created_at: { [Op.between]: [startDate, endDate] } },
+                    attributes: ['type', 'message', 'created_by', 'created_at'], order: [['created_at', 'ASC'], ['id', 'ASC']], raw: true
+                });
             }
 
-            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget, topups } });
+            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget, topups, events, quota } });
         } catch (error) {
             log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
@@ -695,7 +740,7 @@ class ReportController {
     // Daftar log panggilan (calls_processed) dengan paginasi di server
     getCallLogs = async (req, res) => {
         try {
-            const { startMonth, startYear, endMonth, endYear, search, callType, status } = req.query;
+            const { startMonth, startYear, endMonth, endYear, search, callType } = req.query;
             const page = Math.max(parseInt(req.query.page) || 1, 1);
             const limit = Math.min(Math.max(parseInt(req.query.limit) || 25, 1), 100);
             const sMonth = startMonth || (new Date().getMonth() + 1);
@@ -707,7 +752,6 @@ class ReportController {
 
             const where = { normalized_time: { [Op.between]: [startDate, endDate] } };
             if (callType) where.call_type = callType;
-            if (status) where.status = status;
             if (search) {
                 const like = { [Op.iLike]: `%${String(search).replace(/[\\%_]/g, '\\$&')}%` };
                 where[Op.or] = [

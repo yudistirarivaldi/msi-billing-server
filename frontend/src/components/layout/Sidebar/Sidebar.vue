@@ -1,7 +1,7 @@
 <template>
   <aside 
     :class="[
-      'fixed left-0 top-0 h-screen transition-all duration-500 ease-in-out z-50 border-r border-rose-500/10 shadow-2xl overflow-hidden',
+      'fixed left-0 top-0 h-screen flex flex-col transition-all duration-500 ease-in-out z-50 border-r border-rose-500/10 shadow-2xl overflow-hidden',
       store.isSidebarCollapsed ? 'w-0 opacity-0 -translate-x-full' : 'w-72 opacity-100 translate-x-0',
       store.isDark ? 'bg-[#050505]' : 'bg-white'
     ]"
@@ -17,12 +17,14 @@
       </div>
     </div>
     
-    <nav class="flex-1 px-4 mt-8 space-y-2">
+    <nav class="flex-1 min-h-0 overflow-y-auto">
+      <!-- Safari left stale pixels of collapsed groups inside this scroll area: no opacity fade on groups (layer promotion) and min-h-full keep it repainting -->
+      <div class="min-h-full px-4 pt-8 pb-4 space-y-2">
       <button type="button" @click="openMain = !openMain" :aria-expanded="openMain" class="nav-label w-full flex items-center justify-between px-4 mb-4 hover:text-[#D72821] transition-colors">
         <span>Main Menu</span>
         <ChevronDown class="w-3.5 h-3.5 transition-transform duration-300 motion-reduce:transition-none" :class="openMain ? '' : '-rotate-90'" />
       </button>
-      <div :class="['grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none', openMain ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']" :inert="openMain ? null : ''">
+      <div @transitionend.self="reveal" :class="['grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none', openMain ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]']" :inert="openMain ? null : ''">
       <div class="overflow-hidden space-y-2">
       
       <router-link 
@@ -61,24 +63,6 @@
         <span class="whitespace-nowrap">Dept Profiles</span>
       </router-link>
 
-      <router-link
-        to="/call-logs"
-        class="nav-link group"
-        active-class="active"
-      >
-        <ScrollText class="w-5 h-5 flex-shrink-0" />
-        <span class="whitespace-nowrap">Call Logs</span>
-      </router-link>
-
-      <router-link
-        to="/import-monitor"
-        class="nav-link group"
-        active-class="active"
-      >
-        <FolderInput class="w-5 h-5 flex-shrink-0" />
-        <span class="whitespace-nowrap">Import Monitor</span>
-      </router-link>
-
       </div>
       </div>
 
@@ -88,7 +72,7 @@
           <ChevronDown class="w-3.5 h-3.5 transition-transform duration-300 motion-reduce:transition-none" :class="openMaster ? '' : '-rotate-90'" />
         </button>
       </div>
-      <div :class="['grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none', openMaster ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']" :inert="openMaster ? null : ''">
+      <div @transitionend.self="reveal" :class="['grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none', openMaster ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]']" :inert="openMaster ? null : ''">
       <div class="overflow-hidden space-y-2">
 
       <router-link 
@@ -137,6 +121,46 @@
       </router-link>
       </div>
       </div>
+
+      <div class="pt-4 pb-2">
+        <button type="button" @click="openLogs = !openLogs" :aria-expanded="openLogs" class="nav-label w-full flex items-center justify-between px-4 mb-2 hover:text-[#D72821] transition-colors">
+          <span>Logs</span>
+          <ChevronDown class="w-3.5 h-3.5 transition-transform duration-300 motion-reduce:transition-none" :class="openLogs ? '' : '-rotate-90'" />
+        </button>
+      </div>
+      <div @transitionend.self="reveal" :class="['grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none', openLogs ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]']" :inert="openLogs ? null : ''">
+      <div class="overflow-hidden space-y-2">
+
+      <router-link
+        to="/call-logs"
+        class="nav-link group"
+        active-class="active"
+      >
+        <ScrollText class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Call Logs</span>
+      </router-link>
+
+      <router-link
+        to="/import-monitor"
+        class="nav-link group"
+        active-class="active"
+      >
+        <FolderInput class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Import Monitor</span>
+      </router-link>
+
+      <router-link
+        to="/audit-log"
+        class="nav-link group"
+        active-class="active"
+      >
+        <History class="w-5 h-5 flex-shrink-0" /> 
+        <span class="whitespace-nowrap">Audit Log</span>
+      </router-link>
+
+      </div>
+      </div>
+      </div>
     </nav>
 
     <!-- Profile Area -->
@@ -164,11 +188,17 @@
 </template>
 
 <script setup>
-import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, ChevronDown } from 'lucide-vue-next';
+import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, History, ChevronDown } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';
 
 const openMain = ref(true);
 const openMaster = ref(true);
+const openLogs = ref(true);
+
+// Groups near the bottom of the scrolling menu open below the fold; bring them into view once expanded.
+const reveal = (e) => {
+  if (e.propertyName === 'grid-template-rows' && !e.target.inert) e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
 </script>
