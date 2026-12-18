@@ -15,9 +15,8 @@ const convertCiscoTimestamp = (epoch) => {
     if (isNaN(parsedEpoch) || parsedEpoch === 0) {
         return null;
     }
-    const adjustedEpoch = parsedEpoch - (7 * 3600);
-
-    return new Date(adjustedEpoch * 1000);
+    // Epoch CUCM sudah UTC asli, tanpa koreksi zona waktu
+    return new Date(parsedEpoch * 1000);
 };
 
 // Pemakaian per pemanggil: per PIN, atau per ekstensi untuk panggilan tanpa PIN. key = 'pin:<pin>' | 'ext:<ekstensi>'.

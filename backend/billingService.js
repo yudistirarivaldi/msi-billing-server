@@ -115,14 +115,9 @@ class BillingService {
     // Panggilan tak tersambung: dateTimeConnect = 0, tapi dateTimeOrigination dan dateTimeDisconnect selalu terisi (dokumen CUCM),
     // jadi pakai itu supaya waktunya bukan waktu import.
     const connectTime = parseInt(rowData.dateTimeConnect) || parseInt(rowData.dateTimeOrigination) || parseInt(rowData.dateTimeDisconnect);
-    
-    // Koreksi timezone: Kurangi 7 jam (7 * 3600 detik) dari epoch.
-    // Hal ini dikarenakan server Cisco CUCM mencatat waktu lokal Jakarta (WIB, UTC+7) 
-    // langsung sebagai nilai UTC mentah (offset +7 jam di hardware/system clock).
-    // Dengan mengurangi 7 jam, kita mendapatkan epoch UTC sesungguhnya, sehingga ketika
-    // browser mengonversinya kembali ke WIB (+7), nilainya akan kembali ke waktu asli pemanggilan.
-    const adjustedConnectTime = connectTime > 0 ? connectTime - (7 * 3600) : 0;
-    const normalizedTime = adjustedConnectTime > 0 ? new Date(adjustedConnectTime * 1000) : new Date();
+    // Epoch CUCM sudah UTC asli (dicek: epoch 1797320487 = 07:41 UTC = 14:41 WIB, cocok dengan nama file CDR 202612150741 yang UTC),
+    // jadi tidak perlu dikoreksi; tampilan WIB diurus browser.
+    const normalizedTime = connectTime > 0 ? new Date(connectTime * 1000) : new Date();
 
     return {
       call_id: cdrRawId,
