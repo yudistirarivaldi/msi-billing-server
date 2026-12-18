@@ -28,6 +28,7 @@ const usageByCaller = (start, end, { dept, limit } = {}) => sequelize.query(
             COALESCE(MAX(up.name), MAX(uc.name)) AS name,
             MAX(dc.name) AS department,
             COALESCE(bool_or(p.is_excluded), false) AS is_excluded,
+            COALESCE(bool_or(p.is_user_excluded), false) AS is_user_excluded,
             COALESCE(bool_or(p.is_limited), false) AS is_limited,
             MAX(p.limit_reason) AS limit_reason,
             MAX(p.user_quota) AS user_quota,
@@ -69,7 +70,7 @@ const budgetSummaries = async (sMonth, sYear, eMonth, eYear) => {
 };
 
 // Kuota user per PIN tiap bulan dalam rentang: Map pin -> [{ period, quota, used, excluded, over }].
-// quota = kuota yang berlaku bulan itu (riwayat, null = tanpa kuota); used = biaya yang dihitung ke kuota; excluded = biaya saat PIN di-Exclude.
+// quota = kuota yang berlaku bulan itu (riwayat, null = tanpa kuota); used = biaya yang dihitung ke kuota; excluded = biaya saat PIN di-Exclude user.
 const quotaByMonth = async (pins, sMonth, sYear, eMonth, eYear) => {
     const out = new Map(pins.map(p => [p, []]));
     if (pins.length === 0) return out;
@@ -83,7 +84,7 @@ const quotaByMonth = async (pins, sMonth, sYear, eMonth, eYear) => {
                  WHERE pin IN (:pins) AND period <= :period ORDER BY pin, period DESC`,
                 { replacements: { pins, period }, type: QueryTypes.SELECT }),
             sequelize.query(
-                `SELECT pin, COALESCE(SUM(cost) FILTER (WHERE NOT is_excluded), 0) AS used, COALESCE(SUM(cost) FILTER (WHERE is_excluded), 0) AS excluded
+                `SELECT pin, COALESCE(SUM(cost) FILTER (WHERE NOT is_user_excluded), 0) AS used, COALESCE(SUM(cost) FILTER (WHERE is_user_excluded), 0) AS excluded
                  FROM calls_processed WHERE pin IN (:pins) AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
                 { replacements: { pins, start, end }, type: QueryTypes.SELECT })
         ]);
@@ -211,7 +212,7 @@ class ReportController {
                 where, group: ['call_type'], order: [[fn('SUM', col('cost')), 'DESC']], raw: true
             });
 
-            let lines = null, members = null;
+            let lines = null, members = null, details = null;
             if (type === 'user') {
                 lines = await CallsProcessed.findAll({
                     attributes: ['normalized_time', 'destination_number', 'call_type', 'duration', 'cost'],
@@ -219,6 +220,14 @@ class ReportController {
                 });
             } else {
                 members = await usageByCaller(startDate, endDate, { dept: id === 'unassigned' ? null : id });
+                // Rincian tiap panggilan, dikelompokkan per kategori (call type) di dokumen
+                // Nama pemakai sama dengan Details by User (dari PIN)
+                const names = new Map(members.filter(m => m.pin).map(m => [m.pin, m.name]));
+                details = (await CallsProcessed.findAll({
+                    attributes: ['normalized_time', 'destination_number', 'call_type', 'duration', 'cost', 'pin', 'caller_extension'],
+                    include: [joinUser],
+                    where, order: [['call_type', 'ASC'], ['normalized_time', 'ASC']], raw: true
+                })).map(c => ({ ...c, name: (c.pin && names.get(c.pin)) || null }));
                 // Kuota dan lewat kuota per PIN, dijumlah untuk tiap bulan dalam rentang (bulan tanpa kuota tidak ikut)
                 const quotas = await quotaByMonth(members.filter(m => m.pin).map(m => m.pin), sMonth, sYear, eMonth, eYear);
                 members = members.map((m) => {
@@ -235,7 +244,7 @@ class ReportController {
             }), { calls: 0, duration: 0, cost: 0 });
 
             // Invoice departemen: pemakaian dipecah menurut budget tiap bulan (dalam budget, talangan terpakai, lewat batas, PIN Exclude, tanpa budget)
-            let budget = null, topups = null, events = null;
+            let budget = null, topups = null;
             if (type === 'dept' && id !== 'unassigned') {
                 const sum = (await budgetSummaries(sMonth, sYear, eMonth, eYear)).get(id);
                 if (sum && (sum.base > 0 || sum.topup > 0)) budget = sum;
@@ -244,14 +253,9 @@ class ReportController {
                     where: { department_id: id, created_at: { [Op.between]: [startDate, endDate] } },
                     attributes: ['amount', 'note', 'created_by', 'created_at'], order: [['created_at', 'ASC']], raw: true
                 })).map(t => ({ ...t, amount: parseFloat(t.amount) }));
-                // Perubahan PIN, kuota, Exclude, budget, dan pembatasan di CUCM selama periode (top up sudah di log sendiri)
-                events = await db.masterdepartmentevent.findAll({
-                    where: { department_id: id, type: { [Op.ne]: 'topup' }, created_at: { [Op.between]: [startDate, endDate] } },
-                    attributes: ['type', 'message', 'created_by', 'created_at'], order: [['created_at', 'ASC'], ['id', 'ASC']], raw: true
-                });
             }
 
-            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, totals, budget, topups, events, quota } });
+            res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, details, totals, budget, topups, quota } });
         } catch (error) {
             log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
             res.status(500).json({ success: false, message: error.message });
@@ -457,7 +461,7 @@ class ReportController {
                     `SELECT p.pin, COALESCE(MAX(u.name), p.description) AS name, d.name AS department, p.user_quota
                      FROM master_department_pins p JOIN master_departments d ON d.id = p.department_id
                      LEFT JOIN master_users_extensions u ON u.pin = p.pin
-                     WHERE p.user_quota IS NOT NULL AND p.user_quota > 0 AND NOT p.is_excluded AND NOT p.is_limited
+                     WHERE p.user_quota IS NOT NULL AND p.user_quota > 0 AND NOT p.is_user_excluded AND NOT p.is_limited
                      GROUP BY p.pin, p.description, d.name, p.user_quota`, { type: QueryTypes.SELECT }),
                 monthCostByPin()
             ]);
@@ -499,6 +503,7 @@ class ReportController {
                 const like = { [Op.iLike]: `%${String(search).replace(/[\\%_]/g, '\\$&')}%` };
                 where[Op.or] = [
                     { caller_extension: like },
+                    { pin: like },
                     { destination_number: like },
                     { '$user.name$': like }
                 ];

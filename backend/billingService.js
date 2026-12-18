@@ -74,10 +74,10 @@ class BillingService {
     return user ? user.pin : null;
   }
 
-  // Baris Dept Profiles pemilik PIN (department_id, is_excluded). clientMatterCode tidak dipakai.
+  // Baris Dept Profiles pemilik PIN (department_id, Exclude dept/user). clientMatterCode tidak dipakai.
   static async findPinProfile(pin) {
     if (!pin) return null;
-    return db.masterdepartmentpin.findOne({ where: { pin }, attributes: ['department_id', 'is_excluded'] });
+    return db.masterdepartmentpin.findOne({ where: { pin }, attributes: ['department_id', 'is_excluded', 'is_user_excluded'] });
   }
 
   // Orchestrator: Proses satu record CDR
@@ -137,8 +137,9 @@ class BillingService {
       cost: cost,
       cmc_fac_code: rowData.clientMatterCode || rowData.authCodeDescription || null,
       status: status,
-      // Status Exclude saat import: panggilan sebelum PIN di-Exclude tetap memotong budget
-      is_excluded: pinProfile ? pinProfile.is_excluded : false
+      // Status Exclude saat import: panggilan sebelum PIN di-Exclude tetap memotong budget / kuota user
+      is_excluded: pinProfile ? pinProfile.is_excluded : false,
+      is_user_excluded: pinProfile ? pinProfile.is_user_excluded : false
     };
   }
 }

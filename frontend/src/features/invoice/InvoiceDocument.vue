@@ -85,7 +85,7 @@
                 <tr class="border-b border-slate-100"><td class="py-1.5">Usage within budget</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.within_budget) }}</td></tr>
                 <tr class="border-b border-slate-100 font-bold"><td class="py-1.5">Temporary balance used</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.topup_used) }}</td></tr>
                 <tr v-if="doc.budget.over_limit > 0" class="border-b border-slate-100"><td class="py-1.5">Over the limit (calls made before the PINs were limited)</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.over_limit) }}</td></tr>
-                <tr v-if="doc.budget.excluded > 0" class="border-b border-slate-100"><td class="py-1.5">Exclude PINs (not counted in the budget)</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.excluded) }}</td></tr>
+                <tr v-if="doc.budget.excluded > 0" class="border-b border-slate-100"><td class="py-1.5">Excl. dept PINs (not counted in the budget)</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.excluded) }}</td></tr>
                 <tr v-if="doc.budget.no_budget > 0" class="border-b border-slate-100"><td class="py-1.5">Months without a budget</td><td class="py-1.5 text-right tabular-nums">{{ rupiah(doc.budget.no_budget) }}</td></tr>
               </tbody>
               <tfoot>
@@ -105,7 +105,7 @@
                   <th class="py-2">Month</th>
                   <th class="py-2 text-right">Monthly quota</th>
                   <th class="py-2 text-right">Counted to quota</th>
-                  <th class="py-2 text-right">While excluded</th>
+                  <th class="py-2 text-right">While Excl. user</th>
                   <th class="py-2 text-right">Over quota</th>
                 </tr>
               </thead>
@@ -144,55 +144,7 @@
             </table>
           </section>
 
-          <section v-if="doc.events?.length" class="mt-8">
-            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Activity Log</h2>
-            <table class="w-full text-xs">
-              <thead>
-                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
-                  <th class="py-2">Date &amp; Time</th>
-                  <th class="py-2">Type</th>
-                  <th class="py-2">Change</th>
-                  <th class="py-2">By</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(e, i) in doc.events" :key="i" class="border-b border-slate-100 align-top">
-                  <td class="py-1.5 tabular-nums whitespace-nowrap">{{ new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
-                  <td class="py-1.5 whitespace-nowrap">{{ eventLabels[e.type] || e.type }}</td>
-                  <td class="py-1.5">{{ e.message }}</td>
-                  <td class="py-1.5 font-bold">{{ e.created_by || 'system' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
-
-          <section v-if="doc.lines" class="mt-8">
-            <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Call Details</h2>
-            <table class="w-full text-[11px]">
-              <thead>
-                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
-                  <th class="py-2 w-8">#</th>
-                  <th class="py-2">Date &amp; Time</th>
-                  <th class="py-2">Destination</th>
-                  <th class="py-2">Type</th>
-                  <th class="py-2 text-right">Duration (h:m:s)</th>
-                  <th class="py-2 text-right">Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(l, i) in doc.lines" :key="i" class="border-b border-slate-100">
-                  <td class="py-1 tabular-nums text-slate-500">{{ i + 1 }}</td>
-                  <td class="py-1 tabular-nums">{{ formatDateTime(l.normalized_time) }}</td>
-                  <td class="py-1 tabular-nums">{{ l.destination_number }}</td>
-                  <td class="py-1">{{ l.call_type }}</td>
-                  <td class="py-1 text-right tabular-nums">{{ formatDuration(l.duration) }}</td>
-                  <td class="py-1 text-right tabular-nums">{{ rupiah(l.cost) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
-
-          <section v-else-if="doc.members" class="mt-8">
+          <section v-if="doc.members" class="mt-8">
             <h2 class="mb-2 text-xs font-black uppercase tracking-widest">Details by User</h2>
             <table class="w-full text-xs">
               <thead>
@@ -212,7 +164,7 @@
                   <td class="py-1.5 tabular-nums text-slate-500">{{ i + 1 }}</td>
                   <td class="py-1.5">{{ m.name || 'Unregistered' }}</td>
                   <!-- PIN anggota disamarkan: dokumen departemen dibagikan ke PIC -->
-                  <td class="py-1.5 tabular-nums">{{ m.pin ? `PIN ${'•'.repeat(Math.max(m.pin.length - 2, 2))}${m.pin.length > 2 ? m.pin.slice(-2) : ''}` : `Ext ${m.caller_extension || '-'}` }}</td>
+                  <td class="py-1.5 tabular-nums">{{ callerOf(m) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ m.total_calls }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ formatDuration(m.total_duration) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ m.quota === null ? '-' : rupiah(m.quota) }}</td>
@@ -220,6 +172,44 @@
                   <td class="py-1.5 text-right tabular-nums">{{ rupiah(m.total_cost) }}</td>
                 </tr>
               </tbody>
+            </table>
+          </section>
+
+
+          <!-- Rincian panggilan: satu bagian per kategori (call type), urutan sama dengan ringkasan -->
+          <section v-for="g in callGroups" :key="g.type" class="mt-8">
+            <div class="mb-2 flex items-baseline justify-between gap-4">
+              <h2 class="text-xs font-black uppercase tracking-widest">Call Details · {{ g.type }}</h2>
+              <p class="text-[11px] text-slate-500 tabular-nums">{{ g.calls.length }} calls · {{ formatDuration(g.duration) }} · <span class="font-bold text-slate-900">{{ rupiah(g.cost) }}</span></p>
+            </div>
+            <table class="w-full text-[11px]">
+              <thead>
+                <tr class="border-b border-slate-300 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  <th class="py-2 w-8">#</th>
+                  <th class="py-2">Date &amp; Time</th>
+                  <th v-if="doc.type === 'dept'" class="py-2">User</th>
+                  <th class="py-2">Destination</th>
+                  <th class="py-2 text-right">Duration (h:m:s)</th>
+                  <th class="py-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(c, i) in g.calls" :key="i" class="border-b border-slate-100">
+                  <td class="py-1 tabular-nums text-slate-500">{{ i + 1 }}</td>
+                  <td class="py-1 tabular-nums whitespace-nowrap">{{ formatDateTime(c.normalized_time) }}</td>
+                  <td v-if="doc.type === 'dept'" class="py-1">{{ c.name || 'Unregistered' }} <span class="tabular-nums text-slate-500">{{ callerOf(c) }}</span></td>
+                  <td class="py-1 tabular-nums">{{ c.destination_number }}</td>
+                  <td class="py-1 text-right tabular-nums">{{ formatDuration(c.duration) }}</td>
+                  <td class="py-1 text-right tabular-nums">{{ rupiah(c.cost) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="border-t-2 border-slate-900 font-bold">
+                  <td :colspan="doc.type === 'dept' ? 4 : 3" class="py-1.5">Subtotal {{ g.type }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ formatDuration(g.duration) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ rupiah(g.cost) }}</td>
+                </tr>
+              </tfoot>
             </table>
           </section>
 
@@ -265,7 +255,7 @@ const fetchDetail = async () => {
   }
 };
 
-watch(() => props.show, (v) => { if (v) fetchDetail(); });
+watch(() => props.show, (v) => { if (v) fetchDetail(); }, { immediate: true });
 
 const pad = (n) => String(n).padStart(2, '0');
 const typeCode = { user: 'U', dept: 'D' };
@@ -297,7 +287,16 @@ const formatDateTime = (iso) => iso
 
 const monthName = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
-const eventLabels = { limit: 'Limit', restore: 'Restore', pin: 'PIN', profile: 'Profile', sync: 'CUCM Sync' };
+const callerOf = (m) => (m.pin ? `PIN ${m.pin}` : `Ext ${m.caller_extension || '-'}`);
+// Rincian panggilan (invoice user: lines, departemen: details) per kategori, urutan sama dengan ringkasan (biaya terbesar dulu)
+const callGroups = computed(() => {
+  const d = doc.value?.lines || doc.value?.details;
+  if (!d?.length) return [];
+  return doc.value.byType.map((t) => {
+    const calls = d.filter(c => c.call_type === t.call_type);
+    return { type: t.call_type || 'Unknown', calls, duration: calls.reduce((n, c) => n + (c.duration || 0), 0), cost: calls.reduce((n, c) => n + parseFloat(c.cost || 0), 0) };
+  }).filter(g => g.calls.length);
+});
 
 // Nama file "Save as PDF" diambil browser dari judul halaman: Invoice - <penerima> - <periode> - <tanggal cetak>
 const pdfName = computed(() => {

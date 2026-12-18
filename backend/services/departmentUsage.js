@@ -9,7 +9,7 @@ const monthRange = (month, year) => ({
 });
 
 // Departemen sebuah panggilan: dari PIN bila ada, kalau tidak dari team user. department_id kosong = tidak terpetakan.
-// budget=true: panggilan PIN yang sedang di-Exclude saat import (c.is_excluded) tidak masuk total_cost (tidak memakan jatah), tapi tetap tercatat di excluded_cost.
+// budget=true: panggilan PIN yang sedang di-Exclude dept saat import (c.is_excluded) tidak masuk total_cost (tidak memakan jatah), tapi tetap tercatat di excluded_cost.
 // Tanpa budget (laporan/tagihan) total_cost memuat semua panggilan.
 const usageByDepartment = (start, end, { budget = false } = {}) => db.sequelize.query(
   `SELECT COALESCE(c.department_id, t.department_id) AS department_id,
@@ -70,7 +70,7 @@ async function monthSummary(month, year) {
 }
 
 // Jatah bulan ini per departemen yang punya budget: [{ department, topup, budget, used, remaining }].
-// used tidak memuat PIN yang di-Exclude. Dipakai email peringatan dan pembatasan otomatis.
+// used tidak memuat PIN yang di-Exclude dept. Dipakai email peringatan dan pembatasan otomatis.
 async function budgetStatus(onlyId) {
   const now = new Date();
   const summary = await monthSummary(now.getMonth() + 1, now.getFullYear());
@@ -83,13 +83,13 @@ async function budgetStatus(onlyId) {
   });
 }
 
-// Biaya bulan berjalan per PIN untuk kuota user bulanan. Panggilan saat PIN di-Exclude tidak dihitung.
+// Biaya bulan berjalan per PIN untuk kuota user bulanan. Panggilan saat PIN di-Exclude user tidak dihitung (Exclude dept tetap dihitung).
 const monthCostByPin = async () => {
   const now = new Date();
   const { start, end } = monthRange(now.getMonth() + 1, now.getFullYear());
   return new Map((await db.sequelize.query(
     `SELECT pin, SUM(cost) AS cost FROM calls_processed
-     WHERE pin IS NOT NULL AND pin <> '' AND NOT is_excluded AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
+     WHERE pin IS NOT NULL AND pin <> '' AND NOT is_user_excluded AND normalized_time BETWEEN :start AND :end GROUP BY pin`,
     { replacements: { start, end }, type: QueryTypes.SELECT }
   )).map(r => [r.pin, parseFloat(r.cost)]));
 };

@@ -59,9 +59,18 @@ async function restoreOne(pin, facs) {
   return 'restored';
 }
 
-// Exclude = tanpa batas: PIN yang sedang dibatasi, karena alasan apa pun, langsung dikembalikan.
-async function restorePin(pin, by) {
-  requireCucm();
+// Setelah Exclude dept/user PIN yang sedang dibatasi diubah: dipulihkan bila tidak ada lagi batas yang habis untuknya.
+// Kalau masih ada, alasannya disesuaikan dengan batas yang masih berlaku (menentukan siapa yang nanti memulihkan).
+async function settlePin(pin, by) {
+  if (!pin.is_limited || !cucm.isConfigured()) return null;
+  const overUser = (await overUserQuota(pin.department_id)).has(pin.pin);
+  const [status] = await budgetStatus(pin.department_id);
+  const overDept = !pin.is_excluded && Boolean(status) && status.remaining <= 0;
+  if (overUser || overDept) {
+    const reason = overDept && (!overUser || pin.limit_reason === 'department') ? 'department' : 'user';
+    if (reason !== pin.limit_reason) await pin.update({ limit_reason: reason });
+    return 'held';
+  }
   const outcome = await restoreOne(pin, await loadFacs());
   const text = { restored: 'restored', kept: 'released, level set in CUCM kept', not_found: 'released, not in CUCM', failed: 'restore failed in CUCM' }[outcome];
   await logEvent(pin.department_id, 'restore', `PIN ${pin.pin} excluded: ${text}`, by, pin.pin);
@@ -77,7 +86,7 @@ const problems = (r) => [
   r.failed.length ? `${r.failed.length} failed` : ''
 ].filter(Boolean).map(t => `, ${t}`).join('');
 
-// Semua PIN departemen yang belum dibatasi dan tidak di-exclude: jatah departemen habis berarti tidak ada yang bisa menelepon keluar.
+// Semua PIN departemen yang belum dibatasi dan tidak di-Exclude dept: jatah departemen habis berarti tidak ada yang bisa menelepon keluar.
 async function limitDepartment(departmentId, by) {
   requireCucm();
   const level = limitLevel();
@@ -157,22 +166,22 @@ async function restoreAll() {
 // Kuota user bulanan satu PIN. null = tanpa kuota user.
 const quotaOf = (pin) => (pin.user_quota === null ? null : parseFloat(pin.user_quota));
 
-// PIN departemen (bukan Exclude) yang biaya bulan ini sudah mencapai kuota user-nya.
+// PIN departemen (bukan Exclude user) yang biaya bulan ini sudah mencapai kuota user-nya.
 async function overUserQuota(departmentId) {
   const [pins, cost] = await Promise.all([
-    db.masterdepartmentpin.findAll({ where: { department_id: departmentId, is_excluded: false }, attributes: ['pin', 'user_quota'] }),
+    db.masterdepartmentpin.findAll({ where: { department_id: departmentId, is_user_excluded: false }, attributes: ['pin', 'user_quota'] }),
     monthCostByPin()
   ]);
   return new Set(pins.filter(p => quotaOf(p) !== null && (cost.get(p.pin) || 0) >= quotaOf(p)).map(p => p.pin));
 }
 
 // Setelah import CDR (dan saat kuota user diubah): PIN yang biaya bulan ini sudah mencapai kuota user-nya diturunkan levelnya.
-// PIN Exclude dilewati. Pulih saat reset bulanan, atau saat kuota user dinaikkan/dikosongkan.
+// PIN Exclude user dilewati. Pulih saat reset bulanan, atau saat kuota user dinaikkan/dikosongkan.
 async function limitOverUserQuota() {
   if (!cucm.isConfigured()) return;
   const [cost, pins] = await Promise.all([
     monthCostByPin(),
-    db.masterdepartmentpin.findAll({ where: { is_excluded: false, is_limited: false, user_quota: { [Op.ne]: null } } })
+    db.masterdepartmentpin.findAll({ where: { is_user_excluded: false, is_limited: false, user_quota: { [Op.ne]: null } } })
   ]);
   const over = pins.filter(p => (cost.get(p.pin) || 0) >= quotaOf(p));
   if (over.length === 0) return;
@@ -187,19 +196,21 @@ async function limitOverUserQuota() {
 }
 
 // Setelah kuota user dinaikkan/dikosongkan: PIN yang kena kuota user dan kini di bawah kuota dipulihkan.
-// Kalau jatah departemennya habis, PIN tetap dibatasi dan alasannya jadi 'department' (temporary balance atau reset bulanan yang memulihkan).
+// Kalau jatah departemennya habis, PIN (bukan Exclude dept) tetap dibatasi dan alasannya jadi 'department' (temporary balance atau reset bulanan yang memulihkan).
 async function restoreUserLimited(departmentId, by) {
   if (!cucm.isConfigured()) return;
   const pins = await db.masterdepartmentpin.findAll({ where: { department_id: departmentId, is_limited: true, limit_reason: 'user' } });
   const over = await overUserQuota(departmentId);
-  const free = pins.filter(p => !over.has(p.pin));
+  let free = pins.filter(p => !over.has(p.pin));
   if (free.length === 0) return;
 
   const status = (await budgetStatus(departmentId))[0];
   if (status && status.remaining <= 0) {
-    for (const pin of free) await pin.update({ limit_reason: 'department' });
-    await logEvent(departmentId, 'limit', `${free.length} PIN still limited: department budget used up`, by);
-    return;
+    const held = free.filter(p => !p.is_excluded);
+    for (const pin of held) await pin.update({ limit_reason: 'department' });
+    if (held.length) await logEvent(departmentId, 'limit', `${held.length} PIN still limited: department budget used up`, by);
+    free = free.filter(p => p.is_excluded);
+    if (free.length === 0) return;
   }
   const facs = await loadFacs();
   const result = { restored: 0, kept: [], not_found: [], failed: [] };
@@ -231,4 +242,4 @@ async function restoreFunded() {
   }
 }
 
-module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreFunded, restoreUserLimited, restorePin, loadFacs, requireCucm };
+module.exports = { limitDepartment, limitDepartments, limitOverUserQuota, restoreDepartment, restoreAll, restoreFunded, restoreUserLimited, settlePin, loadFacs, requireCucm };

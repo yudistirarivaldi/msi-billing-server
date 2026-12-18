@@ -197,7 +197,11 @@ exports.getUsers = async (req, res) => {
               WHERE p."pin" = "masterusersextension"."pin"
             )`),
             'department_name'
-          ]
+          ],
+          // Baris Dept Profiles PIN ini: tombol Exclude di menu Users mengubah baris yang sama
+          [db.sequelize.literal(`(SELECT p."id" FROM "master_department_pins" AS p WHERE p."pin" = "masterusersextension"."pin")`), 'department_pin_id'],
+          [db.sequelize.literal(`(SELECT p."is_excluded" FROM "master_department_pins" AS p WHERE p."pin" = "masterusersextension"."pin")`), 'is_excluded'],
+          [db.sequelize.literal(`(SELECT p."is_user_excluded" FROM "master_department_pins" AS p WHERE p."pin" = "masterusersextension"."pin")`), 'is_user_excluded']
         ]
       },
       order: [['pin', 'ASC'], ['name', 'ASC']]

@@ -48,6 +48,8 @@
               <th class="p-4">Level</th>
               <th class="p-4">Department</th>
               <th class="p-4">Usage this month</th>
+              <th class="p-4 text-center" title="Not limited by the department budget; its calls do not use the budget">Excl. dept</th>
+              <th class="p-4 text-center" title="Its user quota does not apply">Excl. user</th>
               <th class="p-4 text-right pr-8">Actions</th>
             </tr>
           </thead>
@@ -68,6 +70,14 @@
                 <span v-else class="text-amber-600 dark:text-amber-400" title="Not in any department: no budget, never limited. Add it in Dept Profiles.">No department</span>
               </td>
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}</td>
+              <td class="p-4 text-center">
+                <input v-if="user.department_pin_id" type="checkbox" :checked="user.is_excluded" @change="toggleExclude(user, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${user.pin} from the department budget`" class="w-4 h-4 accent-[#D72821]">
+                <span v-else class="text-xs text-slate-400" title="Add this PIN to a department in Dept Profiles first">-</span>
+              </td>
+              <td class="p-4 text-center">
+                <input v-if="user.department_pin_id" type="checkbox" :checked="user.is_user_excluded" @change="toggleExclude(user, 'is_user_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${user.pin} from its user quota`" class="w-4 h-4 accent-[#D72821]">
+                <span v-else class="text-xs text-slate-400" title="Add this PIN to a department in Dept Profiles first">-</span>
+              </td>
               <td class="p-4 pr-8 text-right flex justify-end gap-2">
                 <button @click="openModal(user)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm" title="Edit">
                   <Pencil class="w-4 h-4" />
@@ -78,7 +88,7 @@
               </td>
             </tr>
             <tr v-if="paginatedUsers.length === 0">
-              <td colspan="7" class="p-8 text-center text-slate-500">No users found.</td>
+              <td colspan="9" class="p-8 text-center text-slate-500">No users found.</td>
             </tr>
           </tbody>
         </table>
@@ -167,6 +177,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { Search, ChevronLeft, ChevronRight, Pencil, Trash2, X, CheckCircle2, AlertCircle } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
@@ -194,7 +205,7 @@ const showNotification = (message, type = 'success') => {
   setTimeout(() => { notification.value = null; }, 3000);
 };
 
-const searchQuery = ref('');
+const searchQuery = ref(String(useRoute().query.q || '')); // ?q= dari pintasan Dept Profiles
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
@@ -244,6 +255,18 @@ const fetchUsers = async () => {
   } catch (error) {
     console.error('Error fetching users:', error);
   }
+};
+
+// Exclude yang sama dengan Dept Profiles (baris PIN departemen): is_excluded = budget departemen, is_user_excluded = kuota user
+const toggleExclude = async (user, field, value) => {
+  try {
+    await axios.put(`/master/department-pins/${user.department_pin_id}`, { [field]: value });
+    const what = field === 'is_excluded' ? 'Exclude dept' : 'Exclude user';
+    showNotification(`PIN ${user.pin}: ${what} ${value ? 'on' : 'off'}`);
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to update Exclude.', 'error');
+  }
+  fetchUsers();
 };
 
 const isSyncing = ref(false);

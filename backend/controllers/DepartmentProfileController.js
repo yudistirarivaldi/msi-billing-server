@@ -242,24 +242,26 @@ exports.getPins = async (req, res) => {
 
     const pins = await db.masterdepartmentpin.findAll({
       where: { department_id: req.params.id },
-      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_limited', 'limit_reason', 'limited_level', 'user_quota'],
+      attributes: ['id', 'pin', 'description', 'authorization_level', 'is_excluded', 'is_user_excluded', 'is_limited', 'limit_reason', 'limited_level', 'user_quota'],
       order: [['pin', 'ASC']],
       raw: true
     });
     const [owners, usage] = await Promise.all([
-      db.masterusersextension.findAll({ where: { pin: pins.map(p => p.pin) }, attributes: ['pin', 'name'], raw: true }),
+      db.masterusersextension.findAll({ where: { pin: pins.map(p => p.pin) }, attributes: ['id', 'pin', 'name'], raw: true }),
       db.sequelize.query(
         `SELECT pin, call_type, COUNT(*) AS calls, SUM(duration) AS duration, SUM(cost) AS cost
          FROM calls_processed WHERE pin IN (:pins) AND normalized_time BETWEEN :start AND :end GROUP BY pin, call_type`,
         { replacements: { pins: pins.length ? pins.map(p => p.pin) : [''], start, end }, type: QueryTypes.SELECT })
     ]);
-    const ownerOf = new Map(owners.map(o => [o.pin, o.name]));
+    const ownerOf = new Map(owners.map(o => [o.pin, o]));
     res.json(pins.map((p) => {
       const rows = usage.filter(u => u.pin === p.pin);
       return {
         ...p,
         user_quota: p.user_quota === null ? null : parseFloat(p.user_quota),
-        owner_name: ownerOf.get(p.pin) || null,
+        owner_name: ownerOf.get(p.pin)?.name || null,
+        // Level dan nama diubah lewat endpoint Users (menulis ke CUCM), jadi butuh id user
+        user_id: ownerOf.get(p.pin)?.id || null,
         calls: rows.reduce((n, r) => n + parseInt(r.calls, 10), 0),
         duration: rows.reduce((n, r) => n + parseInt(r.duration, 10), 0),
         cost: rows.reduce((n, r) => n + parseFloat(r.cost), 0),
@@ -317,11 +319,12 @@ exports.addPins = async (req, res) => {
 exports.updatePin = async (req, res) => {
   try {
     // Hanya field yang dikirim yang diubah. Level tidak bisa diubah di sini: sumbernya CUCM (Sync from CUCM).
-    const { is_excluded, description, user_quota } = req.body;
+    const { description, user_quota } = req.body;
     const changes = {};
-    if (is_excluded !== undefined) {
-      if (typeof is_excluded !== 'boolean') throw fail(400, 'is_excluded must be true or false');
-      changes.is_excluded = is_excluded;
+    for (const flag of ['is_excluded', 'is_user_excluded']) {
+      if (req.body[flag] === undefined) continue;
+      if (typeof req.body[flag] !== 'boolean') throw fail(400, `${flag} must be true or false`);
+      changes[flag] = req.body[flag];
     }
     if (description !== undefined) {
       const text = String(description ?? '').trim();
@@ -339,7 +342,10 @@ exports.updatePin = async (req, res) => {
     if (!pin) throw fail(404, 'PIN not found');
     await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
     const notes = [];
-    if (changes.is_excluded !== undefined) notes.push(changes.is_excluded ? 'excluded from limit' : 'no longer excluded');
+    const deptChanged = changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded;
+    const userChanged = changes.is_user_excluded !== undefined && changes.is_user_excluded !== pin.is_user_excluded;
+    if (deptChanged) notes.push(changes.is_excluded ? 'Exclude dept on' : 'Exclude dept off');
+    if (userChanged) notes.push(changes.is_user_excluded ? 'Exclude user on' : 'Exclude user off');
     const oldQuota = pin.user_quota === null ? null : parseFloat(pin.user_quota);
     const quotaChanged = changes.user_quota !== undefined && changes.user_quota !== oldQuota;
     if (quotaChanged) await saveQuotas([pin.pin], changes.user_quota, by(req));
@@ -347,8 +353,13 @@ exports.updatePin = async (req, res) => {
     if (quotaChanged) notes.push(`user quota ${quotaText(oldQuota)} to ${quotaText(changes.user_quota)}`);
     if (notes.length) await logEvent(pin.department_id, 'pin', `PIN ${pin.pin}: ${notes.join(', ')}`, by(req), pin.pin);
     // Kuota atau Exclude yang berubah langsung berlaku: pulihkan yang kini di bawah kuota, batasi yang di atasnya. Gagal di CUCM tidak menggagalkan simpan.
-    if (quotaChanged || (changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded)) {
-      if (changes.is_excluded === true && pin.is_limited) await facLimit.restorePin(pin, by(req)).catch(() => {});
+    if (quotaChanged || deptChanged || userChanged) {
+      if (pin.is_limited) await facLimit.settlePin(await pin.reload(), by(req)).catch(() => {});
+      // Exclude dept dilepas saat jatah sudah habis: PIN langsung dibatasi, tidak menunggu import berikutnya
+      if (deptChanged && !changes.is_excluded) {
+        const [status] = await budgetStatus(pin.department_id);
+        if (status && status.remaining <= 0) await facLimit.limitDepartments([pin.department_id]).catch(() => {});
+      }
       await facLimit.restoreUserLimited(pin.department_id, by(req)).catch(() => {});
       await facLimit.limitOverUserQuota().catch(() => {});
     }

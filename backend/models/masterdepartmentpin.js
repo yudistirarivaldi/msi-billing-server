@@ -14,7 +14,9 @@ module.exports = (sequelize, DataTypes) => {
     department_id: { type: DataTypes.UUID, allowNull: false },
     description: { type: DataTypes.STRING(100), allowNull: true },
     authorization_level: { type: DataTypes.INTEGER, allowNull: true },
+    // Exclude dept: tidak dibatasi dan tidak memotong budget departemen. Exclude user: kuota user tidak berlaku.
     is_excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    is_user_excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     is_limited: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     original_level: { type: DataTypes.INTEGER, allowNull: true },
     limited_level: { type: DataTypes.INTEGER, allowNull: true },

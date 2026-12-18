@@ -110,7 +110,7 @@
     <div class="glass rounded-[3rem] p-8 border border-white/5 shadow-2xl">
       <div class="mb-6">
         <h3 class="text-xl font-black text-slate-900 dark:text-white tracking-tight">Cost by Department</h3>
-        <p class="mt-1 text-xs text-slate-500">All calls in the period. Temp. balance used and over the limit come from each month's budget; Exclude PINs do not use the budget.</p>
+        <p class="mt-1 text-xs text-slate-500">All calls in the period. Temp. balance used and over the limit come from each month's budget; Excl. dept PINs do not use the budget.</p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[46rem] text-left text-sm">
@@ -121,7 +121,7 @@
               <th class="p-4 text-right">Budget</th>
               <th class="p-4 text-right">Temp. balance used</th>
               <th class="p-4 text-right">Over limit</th>
-              <th class="p-4 text-right">Exclude PINs</th>
+              <th class="p-4 text-right">Excl. dept PINs</th>
               <th class="p-4 text-right" title="Usage counted in the budget, against budget + temporary balance">Budget used</th>
               <th class="p-4 w-40">Share</th>
             </tr>

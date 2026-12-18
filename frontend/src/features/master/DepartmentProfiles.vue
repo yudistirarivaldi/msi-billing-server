@@ -74,6 +74,7 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-sm font-black text-slate-900 dark:text-white truncate">{{ d.name }}</p>
+              
             </div>
             <div class="flex gap-2 flex-shrink-0">
               <button @click="openModal(d)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all" title="Edit" :aria-label="`Edit ${d.name}`"><Pencil class="w-4 h-4" /></button>
@@ -164,6 +165,8 @@
       <div class="modal-bg bg-[#111111] rounded-[2rem] w-full max-w-[90rem] overflow-visible shadow-2xl border border-white/10">
         <div class="modal-header rounded-t-[2rem] p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
           <h2 class="text-xl font-black text-[#D72821] tracking-tight">{{ form.id ? 'Edit Profile' : 'Add Profile' }}</h2>
+          <RouterLink v-if="form.id" :to="{ path: '/invoice', query: { type: 'dept', open: form.id } }" @click="usePeriod"
+                      class="ml-auto mr-3 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline" :title="`Department invoice for ${monthNames[pickMonth]} ${pickYear}`">Open invoice</RouterLink>
           <button @click="showModal = false" class="p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 transition-all" aria-label="Close"><X class="w-4 h-4" /></button>
         </div>
         <form @submit.prevent="saveProfile" @invalid.capture="tab = 'settings'" class="p-6 space-y-6 max-h-[88vh] overflow-y-auto">
@@ -240,8 +243,8 @@
             <div class="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-200 dark:border-white/10">
               <div class="min-w-0">
                 <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">PINs of this department ({{ pins.length }})</h3>
-                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel (read-only, from CUCM) · Owner = name in Users</p>
-                <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Exclude: unlimited (no user quota, no limit), usage is recorded but does not use the department budget.</p>
+                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel in CUCM · Owner = name in Users. Changing Owner or Level here saves to Users; a level change is written to CUCM.</p>
+                <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Excl. dept: keeps calling when the department budget is used up, and its calls do not use the budget. Excl. user: its user quota does not apply. Tick both for unlimited. Usage is always recorded. The same boxes are in the Users menu.</p>
               </div>
               <div class="flex items-center gap-4">
                 <input v-if="pins.length" v-model="pinQuery" type="text" placeholder="Search PIN or description" aria-label="Search PIN or description"
@@ -261,7 +264,8 @@
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Level</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">User quota (Rp)</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-right">Usage</th>
-                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-center">Exclude</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-center" title="Not limited by the department budget; its calls do not use the budget">Excl. dept</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest text-center" title="Its user quota does not apply">Excl. user</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest pr-4 w-12"><span class="sr-only">Remove</span></th>
                   </tr>
                 </thead>
@@ -270,14 +274,20 @@
                   <tr class="align-top hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-all">
                     <td class="p-3 pl-4 text-[10px] text-slate-500 tabular-nums">{{ i + 1 }}</td>
                     <td class="p-3 text-sm font-black tabular-nums text-[#D72821] whitespace-nowrap">
-                      {{ p.pin }}
+                      <button type="button" @click="openCalls(p)" class="hover:underline" :title="`Show calls of PIN ${p.pin}`">{{ p.pin }}</button>
                       <span v-if="p.is_limited" class="block text-[9px] font-black uppercase tracking-wider text-[#D72821]">{{ p.limit_reason === 'user' ? 'Limited · user quota' : 'Limited' }}</span>
                     </td>
                     <td class="p-3 text-xs font-bold whitespace-nowrap">
-                      <button type="button" @click="openPin = openPin === p.id ? null : p.id" :aria-expanded="openPin === p.id"
-                              class="inline-flex items-center gap-1 text-slate-300 hover:text-[#D72821] hover:underline" title="Show calls by type">
-                        {{ p.owner_name || p.description || 'No owner' }}<ChevronDown class="w-3.5 h-3.5 transition-transform" :class="openPin === p.id && 'rotate-180'" />
-                      </button>
+                      <div class="flex items-center gap-1">
+                        <input v-if="p.user_id" type="text" maxlength="255" :value="p.owner_name || ''" placeholder="No name" :aria-label="`Name of PIN ${p.pin} in Users`"
+                               @change="saveUser(p, { name: $event.target.value })"
+                               class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
+                        <span v-else class="text-slate-500" title="This PIN is not in Users: run Sync from CUCM in Users">Not in Users</span>
+                        <button type="button" @click="openPin = openPin === p.id ? null : p.id" :aria-expanded="openPin === p.id" :aria-label="`Calls by type and links for PIN ${p.pin}`"
+                                class="p-1 rounded-lg text-slate-500 hover:text-[#D72821] hover:bg-[#D72821]/10" title="Calls by type and links">
+                          <ChevronDown class="w-3.5 h-3.5 transition-transform" :class="openPin === p.id && 'rotate-180'" />
+                        </button>
+                      </div>
                     </td>
                     <td class="p-3">
                       <input :id="`pd-${p.id}`" type="text" maxlength="100" :value="p.description || ''" placeholder="-" aria-label="Description (authCodeDescription)"
@@ -285,7 +295,14 @@
                              class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
                     </td>
                     <td class="p-3">
-                      <template v-if="p.is_limited && p.limited_level !== null">
+                      <template v-if="p.user_id">
+                        <span v-if="p.is_limited && p.limited_level !== null" class="block px-2 text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }} · limited</span>
+                        <span v-if="p.is_limited" class="block px-2 text-[10px] text-slate-500">Given back when unlocked:</span>
+                        <BaseSelect inline :modelValue="p.authorization_level" :options="levelOptions(p.authorization_level)" placeholder="-"
+                                    @update:modelValue="v => v !== p.authorization_level && (levelChange = { pin: p, level: v })" :aria-label="`Level of PIN ${p.pin}`" />
+                        <RouterLink v-if="levelInfo(p.authorization_level)?.missing" to="/master-call-types" class="block px-2 text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline" title="No call type rule for this level: calls are billed Rp 0">Set rate in Call Types</RouterLink>
+                      </template>
+                      <template v-else-if="p.is_limited && p.limited_level !== null">
                         <span class="block text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }}</span>
                         <span class="block text-[10px] text-slate-500 whitespace-nowrap" title="Level given back when the PIN is unlocked">was {{ levelInfo(p.authorization_level)?.text ?? '-' }}</span>
                       </template>
@@ -295,8 +312,8 @@
                       <span v-else class="text-xs text-slate-500">-</span>
                     </td>
                     <td class="p-3">
-                      <MoneyInput :id="`pq-${p.id}`" v-model="p.user_quota" :disabled="p.is_excluded"
-                             :placeholder="p.is_excluded ? 'Unlimited' : 'No quota'"
+                      <MoneyInput :id="`pq-${p.id}`" v-model="p.user_quota" :disabled="p.is_user_excluded"
+                             :placeholder="p.is_user_excluded ? 'Unlimited' : 'No quota'"
                              aria-label="User quota per month in Rp, empty means no quota"
                              @change="savePin(p, { user_quota: $event })"
                              class="modal-input w-36 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-50" />
@@ -306,7 +323,10 @@
                       {{ p.calls }} calls · {{ minutes(p.duration) }}
                     </td>
                     <td class="p-3 text-center">
-                      <input type="checkbox" :checked="p.is_excluded" @change="togglePin(p, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from limit`" class="w-4 h-4 accent-[#D72821]">
+                      <input type="checkbox" :checked="p.is_excluded" @change="togglePin(p, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from the department budget`" class="w-4 h-4 accent-[#D72821]">
+                    </td>
+                    <td class="p-3 text-center">
+                      <input type="checkbox" :checked="p.is_user_excluded" @change="togglePin(p, 'is_user_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from its user quota`" class="w-4 h-4 accent-[#D72821]">
                     </td>
                     <td class="p-3 pr-4 text-right">
                       <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Unlock the PIN first: raise its user quota, tick Exclude or add temporary balance' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
@@ -318,7 +338,14 @@
                            :class="openPin === p.id ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'" :inert="openPin !== p.id">
                         <div class="overflow-hidden">
                           <div class="px-4 pb-4 pt-2">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-500">Calls by type · {{ p.owner_name || p.description || p.pin }} · {{ monthNames[pickMonth] }} {{ pickYear }}</p>
+                            <div class="mb-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                              <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Calls by type · {{ p.owner_name || p.description || p.pin }} · {{ monthNames[pickMonth] }} {{ pickYear }}</p>
+                              <nav class="flex gap-4 text-[10px] font-black uppercase tracking-widest" :aria-label="`Open PIN ${p.pin} in`">
+                                <RouterLink :to="{ path: '/invoice', query: { type: 'user', open: `pin:${p.pin}` } }" @click="usePeriod" class="text-[#D72821] hover:underline">Invoice</RouterLink>
+                                <RouterLink :to="{ path: '/call-logs', query: { q: p.pin } }" @click="usePeriod" class="text-[#D72821] hover:underline">Call Logs</RouterLink>
+                                <RouterLink :to="{ path: '/master-users', query: { q: p.pin } }" class="text-[#D72821] hover:underline">Users</RouterLink>
+                              </nav>
+                            </div>
                             <p v-if="p.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
                             <div v-else :class="[tblWrap, 'max-w-3xl bg-white dark:bg-transparent']">
                               <table class="w-full text-xs">
@@ -361,22 +388,37 @@
                 <p v-if="stat.note" class="mt-0.5 text-[11px] text-slate-500">{{ stat.note }}</p>
               </div>
             </div>
+            <div v-if="detail && detail.budget > 0">
+              <div class="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-400 tabular-nums">
+                <span>Used {{ rp(detail.usage) }} of {{ rp(detail.budget) }} ({{ Math.round((detail.usage / detail.budget) * 100) }}%)</span>
+                <span v-if="detail.remaining <= 0" class="text-[#D72821]">Budget used up</span>
+              </div>
+              <div class="relative mt-2 h-3 rounded-full bg-slate-100 dark:bg-white/5 overflow-hidden" role="progressbar" :aria-valuenow="Math.round((detail.usage / detail.budget) * 100)" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used">
+                <div class="h-full rounded-full" :class="isLow(detail) ? 'bg-[#D72821]' : 'bg-emerald-500'" :style="{ width: Math.min(100, (detail.usage / detail.budget) * 100) + '%' }"></div>
+                <div v-if="detail.topup_total" class="absolute inset-y-0 border-l-2 border-white dark:border-slate-900" :style="{ left: ((detail.budget - detail.topup_total) / detail.budget) * 100 + '%' }" title="Monthly budget ends here; the rest is temporary balance"></div>
+              </div>
+              <p v-if="detail.topup_total" class="mt-1 text-[11px] text-slate-500">The line marks the end of the monthly budget; after it is temporary balance.</p>
+            </div>
             <div>
-              <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By user</p>
+              <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By user <span class="normal-case tracking-normal font-semibold">· click a row to see its calls</span></p>
               <p v-if="pins.length === 0" class="text-xs text-slate-500">No PINs yet.</p>
               <div v-else :class="tblWrap">
                 <table class="w-full text-xs">
                   <thead><tr :class="tblHead">
-                    <th class="px-4 py-2.5">PIN</th><th class="px-4 py-2.5">Owner</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Used</th><th class="px-4 py-2.5 text-right">Quota</th><th class="px-4 py-2.5 text-right">Remaining</th><th class="px-4 py-2.5">Status</th>
+                    <th class="px-4 py-2.5">PIN</th><th class="px-4 py-2.5">Owner</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Used</th><th class="px-4 py-2.5 text-right">Quota</th><th class="px-4 py-2.5 text-right">Remaining</th><th class="px-4 py-2.5 w-40">Used of quota</th><th class="px-4 py-2.5">Status</th>
                   </tr></thead>
                   <tbody :class="tblBody">
-                    <tr v-for="p in [...pins].sort((a, b) => b.cost - a.cost)" :key="p.id" :class="tblRow">
-                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]">{{ p.pin }}</td>
+                    <tr v-for="p in [...pins].sort((a, b) => b.cost - a.cost)" :key="p.id" :class="[tblRow, 'cursor-pointer']" @click="openCalls(p)">
+                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]"><button type="button" @click.stop="openCalls(p)" class="hover:underline" :title="`Show calls of PIN ${p.pin}`">{{ p.pin }}</button></td>
                       <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ p.owner_name || p.description || '-' }}</td>
                       <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.calls }}</td>
                       <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(p.cost) }}</td>
-                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.is_excluded ? 'Unlimited' : quotaOf(p) === null ? '-' : rp(quotaOf(p)) }}</td>
+                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.is_user_excluded ? 'Unlimited' : quotaOf(p) === null ? '-' : rp(quotaOf(p)) }}</td>
                       <td class="px-4 py-2.5 text-right tabular-nums" :class="userLeft(p) !== null && userLeft(p) <= 0 ? 'font-bold text-[#D72821]' : 'text-slate-400'">{{ userLeft(p) === null ? '-' : rp(Math.max(0, userLeft(p))) }}</td>
+                      <td class="px-4 py-2.5">
+                        <div v-if="userLeft(p) !== null" :class="barTrack" :title="`${share(p.cost, quotaOf(p))} of the user quota`"><div class="h-1.5 rounded-full" :class="userLeft(p) <= 0 ? 'bg-[#D72821]' : p.cost >= quotaOf(p) * 0.8 ? 'bg-amber-500' : 'bg-emerald-500'" :style="{ width: share(Math.min(p.cost, quotaOf(p)), quotaOf(p)) }"></div></div>
+                        <span v-else class="text-[10px] text-slate-500">{{ p.is_user_excluded ? 'Unlimited' : 'No quota' }}</span>
+                      </td>
                       <td class="px-4 py-2.5 text-[10px] font-black uppercase tracking-wider" :class="p.is_limited ? 'text-[#D72821]' : 'text-slate-500'">{{ userStatus(p) }}</td>
                     </tr>
                   </tbody>
@@ -409,22 +451,29 @@
                 </div>
               </div>
               <div>
-                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By day</p>
-                <div :class="tblWrap">
-                  <table class="w-full text-xs">
-                    <thead><tr :class="tblHead">
-                      <th class="px-4 py-2.5">Day</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th><th class="px-4 py-2.5 w-1/3"></th>
-                    </tr></thead>
-                    <tbody :class="tblBody">
-                      <tr v-for="d in usage.daily" :key="d.day" :class="tblRow">
-                        <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300 tabular-nums">{{ d.day }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ d.calls }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ minutes(d.duration) }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(d.cost) }}</td>
-                        <td class="px-4 py-2.5"><div :class="barTrack"><div class="h-1.5 rounded-full bg-[#D72821]/70" :style="{ width: share(d.cost, dailyMax) }"></div></div></td>
-                      </tr>
-                    </tbody>
-                  </table>
+                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">Cost by day</p>
+                <div class="rounded-2xl border border-slate-200 dark:border-white/10 p-5">
+                  <div class="flex gap-3 h-48">
+                    <div class="relative w-14 shrink-0">
+                      <span v-for="t in dayChart.ticks" :key="t" class="absolute right-0 translate-y-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ bottom: `${(t / dayChart.max) * 100}%` }">{{ compactRp(t) }}</span>
+                    </div>
+                    <div class="relative flex-1" role="img" :aria-label="`Cost by day, ${monthNames[pickMonth]} ${pickYear}: ${rp(usageTotal)} in total`">
+                      <div v-for="t in dayChart.ticks" :key="'g' + t" class="absolute inset-x-0 border-t" :class="t === 0 ? 'border-slate-300 dark:border-white/20' : 'border-slate-100 dark:border-white/5'" :style="{ bottom: `${(t / dayChart.max) * 100}%` }"></div>
+                      <div class="absolute inset-0 flex items-end gap-0.5" @mouseleave="hoverDay = null">
+                        <div v-for="d in dayChart.days" :key="d.day" class="flex-1 h-full flex items-end" @mouseenter="hoverDay = d">
+                          <div class="w-full rounded-t transition-colors" :class="hoverDay === d ? 'bg-[#D72821]' : 'bg-[#D72821]/70'" :style="{ height: d.cost > 0 ? `max(2px, ${(d.cost / dayChart.max) * 100}%)` : '0' }"></div>
+                        </div>
+                      </div>
+                      <div v-if="hoverDay" class="absolute top-0 z-10 whitespace-nowrap rounded-xl bg-slate-900 px-3 py-2 text-[11px] text-white shadow-lg tabular-nums pointer-events-none"
+                           :class="hoverDay.day > dayChart.days.length / 2 ? '-translate-x-full' : ''" :style="{ left: `${((hoverDay.day - 0.5) / dayChart.days.length) * 100}%` }">
+                        <p class="font-bold">{{ new Date(pickYear, pickMonth, hoverDay.day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }}</p>
+                        <p>{{ rp(hoverDay.cost) }} · {{ hoverDay.calls }} calls · {{ minutes(hoverDay.duration) }}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="relative h-4 mt-2 ml-[68px]">
+                    <span v-for="d in dayChart.days.filter(d => d.day === 1 || d.day % 5 === 0)" :key="d.day" class="absolute -translate-x-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ left: `${((d.day - 0.5) / dayChart.days.length) * 100}%` }">{{ d.day }}</span>
+                  </div>
                 </div>
               </div>
             </template>
@@ -437,6 +486,7 @@
             <p v-if="!events" class="text-xs text-slate-500">Loading...</p>
             <p v-else-if="events.length === 0" class="text-xs text-slate-500">No events yet. Only actions from now on are recorded.</p>
             <template v-else>
+              <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap gap-2" role="group" aria-label="Filter events">
                 <button v-for="f in eventFilters" :key="f.value" type="button" @click="eventFilter = f.value" :aria-pressed="eventFilter === f.value"
                         class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
@@ -444,14 +494,17 @@
                   {{ f.label }} ({{ events.filter(f.match).length }})
                 </button>
               </div>
-              <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">No events for this filter.</p>
+              <input v-model="eventQuery" type="search" placeholder="Search detail, PIN or by" aria-label="Search events"
+                     class="modal-input w-64 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-[#D72821]/50">
+              </div>
+              <p v-if="shownEvents.length === 0" class="text-xs text-slate-500">{{ eventQuery ? 'No events match the search.' : 'No events for this filter.' }}</p>
               <div v-else :class="tblWrap">
                 <table class="w-full min-w-[44rem] text-xs">
                   <thead><tr :class="tblHead">
                     <th class="px-4 py-2.5 w-40">Time</th><th class="px-4 py-2.5 w-28">Scope</th><th class="px-4 py-2.5 w-32">Type</th><th class="px-4 py-2.5">Detail</th><th class="px-4 py-2.5 w-32">By</th>
                   </tr></thead>
                   <tbody :class="tblBody">
-                    <tr v-for="e in shownEvents" :key="e.id" :class="tblRow">
+                    <tr v-for="e in pagedEvents" :key="e.id" :class="tblRow">
                       <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">{{ new Date(e.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
                       <td class="px-4 py-2.5 whitespace-nowrap font-bold text-slate-700 dark:text-slate-300">{{ eventScopes[scopeOf(e)] }}</td>
                       <td class="px-4 py-2.5"><span :class="[badgeClass, 'whitespace-nowrap']">{{ eventLabels[e.type] || e.type }}</span></td>
@@ -460,6 +513,18 @@
                     </tr>
                   </tbody>
                 </table>
+              </div>
+              <div v-if="eventPages > 1" class="flex flex-wrap items-center justify-between gap-3">
+                <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Page {{ eventPage }} of {{ eventPages }} · {{ shownEvents.length }} events</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" @click="eventPage--" :disabled="eventPage === 1" aria-label="Previous events page"
+                          class="p-2 rounded-lg bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all"><ChevronLeft class="w-4 h-4" /></button>
+                  <button v-for="n in eventPageList" :key="n" type="button" @click="eventPage = n" :aria-current="eventPage === n ? 'page' : undefined"
+                          class="w-8 h-8 rounded-lg text-xs font-black transition-all"
+                          :class="eventPage === n ? 'bg-[#D72821] text-white' : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-400'">{{ n }}</button>
+                  <button type="button" @click="eventPage++" :disabled="eventPage >= eventPages" aria-label="Next events page"
+                          class="p-2 rounded-lg bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all"><ChevronRight class="w-4 h-4" /></button>
+                </div>
               </div>
             </template>
           </div>
@@ -496,6 +561,16 @@
       </div>
     </div>
 
+    <CallsModal v-if="callsOf" :caller="callsOf" :month="pickMonth + 1" :year="pickYear" @close="callsOf = null" />
+    <ConfirmModal
+      :show="!!levelChange"
+      title="Change Level"
+      :message="levelChange ? `PIN ${levelChange.pin.pin}: level ${levelInfo(levelChange.pin.authorization_level)?.text ?? '-'} to ${levelInfo(levelChange.level).text}. ${levelChange.pin.is_limited ? 'The PIN is limited, so CUCM gets the new level when it is unlocked.' : 'This changes the FAC in CUCM now.'}` : ''"
+      confirmText="Change Level"
+      :isLoading="isActing"
+      @confirm="saveUser(levelChange.pin, { authorization_level: levelChange.level })"
+      @cancel="levelChange = null"
+    />
     <ConfirmModal
       :show="showConfirmModal"
       title="Delete Department"
@@ -515,6 +590,9 @@ import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import PinPicker from '../../components/PinPicker.vue';
 import MoneyInput from '../../components/MoneyInput.vue';
+import CallsModal from '../../components/CallsModal.vue';
+import BaseSelect from '../../components/BaseSelect.vue';
+import { store } from '../../store/billingStore';
 
 const apiBase = '/master/department-profiles';
 const now = new Date();
@@ -622,7 +700,20 @@ const eventFilters = [
   { value: 'topup', label: 'Temp. balance', match: e => e.type === 'topup' }
 ];
 const eventFilter = ref('');
-const shownEvents = computed(() => (events.value || []).filter(eventFilters.find(f => f.value === eventFilter.value).match));
+const eventQuery = ref('');
+const shownEvents = computed(() => {
+  const q = eventQuery.value.trim().toLowerCase();
+  return (events.value || []).filter(eventFilters.find(f => f.value === eventFilter.value).match)
+    .filter(e => !q || [e.message, e.pin, e.created_by || 'system', eventLabels[e.type] || e.type].some(v => String(v ?? '').toLowerCase().includes(q)));
+});
+const eventPage = ref(1);
+const eventPerPage = 15;
+const eventPages = computed(() => Math.ceil(shownEvents.value.length / eventPerPage) || 1);
+const pagedEvents = computed(() => shownEvents.value.slice((eventPage.value - 1) * eventPerPage, eventPage.value * eventPerPage));
+const eventPageList = computed(() => {
+  const start = Math.max(1, Math.min(eventPage.value - 2, eventPages.value - 4));
+  return Array.from({ length: Math.min(5, eventPages.value) }, (_, i) => start + i);
+});
 // Gaya tabel bersama (Usage, Event Logs, rincian PIN)
 const tblWrap = 'overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10';
 const tblHead = 'bg-slate-50 dark:bg-white/[0.03] text-left text-[10px] font-black uppercase tracking-widest text-slate-500';
@@ -632,15 +723,34 @@ const tblFoot = 'border-t border-slate-200 dark:border-white/10 bg-slate-50 dark
 const barTrack = 'h-1.5 rounded-full bg-slate-100 dark:bg-white/5';
 const usage = ref(null);
 const events = ref(null);
+watch([eventFilter, eventQuery, events], () => { eventPage.value = 1; });
 const usageTotal = computed(() => usage.value ? usage.value.by_type.reduce((s, t) => s + t.cost, 0) : 0);
-const dailyMax = computed(() => usage.value ? Math.max(0, ...usage.value.daily.map(d => d.cost)) : 0);
-// Kuota user efektif: kuota PIN sendiri, kalau kosong bawaan departemen. Sisa null = tanpa kuota atau PIN Exclude.
+// Biaya per tanggal bulan terpilih (hari tanpa panggilan = 0); sumbu Y dibulatkan 1/2/2.5/5 x 10^n
+const compactRp = (n) => `Rp ${new Intl.NumberFormat('en', { notation: 'compact' }).format(n)}`;
+const niceStep = (v) => {
+  if (v <= 0) return 1000;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= v);
+};
+const hoverDay = ref(null);
+const dayChart = computed(() => {
+  const byDay = new Map((usage.value?.daily || []).map(d => [parseInt(String(d.day).slice(8, 10), 10), d]));
+  const n = new Date(pickYear.value, pickMonth.value + 1, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => ({ cost: 0, calls: 0, duration: 0, ...byDay.get(i + 1), day: i + 1 }));
+  const step = niceStep(Math.max(0, ...days.map(d => d.cost)) / 4);
+  return { days, max: step * 4, ticks: [0, step, step * 2, step * 3, step * 4] };
+});
+// Daftar panggilan satu PIN (modal) untuk bulan terpilih
+const callsOf = ref(null);
+const openCalls = (p) => { callsOf.value = { key: `pin:${p.pin}`, pin: p.pin, name: p.owner_name || p.description, department: form.value.name }; };
+// Kuota user efektif: kuota PIN sendiri, kalau kosong bawaan departemen. Sisa null = tanpa kuota atau PIN Exclude user.
 const quotaOf = (p) => p.user_quota;
-const userLeft = (p) => (p.is_excluded || quotaOf(p) === null ? null : quotaOf(p) - p.cost);
+const userLeft = (p) => (p.is_user_excluded || quotaOf(p) === null ? null : quotaOf(p) - p.cost);
 const userStatus = (p) => {
   if (p.is_limited) return p.limit_reason === 'user' ? 'Limited · user quota' : 'Limited · department';
-  if (p.is_excluded) return 'Unlimited (Exclude)';
-  return userLeft(p) !== null && userLeft(p) <= 0 ? 'Quota used up' : 'OK';
+  if (p.is_excluded && p.is_user_excluded) return 'Unlimited (Exclude)';
+  if (userLeft(p) !== null && userLeft(p) <= 0) return 'Quota used up';
+  return p.is_excluded ? 'Excl. dept' : p.is_user_excluded ? 'Excl. user' : 'OK';
 };
 const share = (n, total) => `${total > 0 ? Math.round((n / total) * 100) : 0}%`;
 // Dimuat saat tab dibuka, jadi selalu terbaru (mis. setelah Temp. balance atau Limit)
@@ -674,6 +784,7 @@ const openModal = async (dept = null) => {
   usage.value = null;
   events.value = null;
   eventFilter.value = '';
+  eventQuery.value = '';
   pinsList.value = [];
   pinResult.value = '';
   pinQuery.value = '';
@@ -743,7 +854,7 @@ const detailStats = computed(() => {
   const budget = d.budget > 0;
   return [
     { label: 'Budget', value: budget ? rp(d.budget) : 'No budget', note: d.topup_count ? `incl. ${d.topup_count} temp. balance` : null },
-    { label: 'Used', value: rp(d.usage), note: [`${d.total_calls} calls`, d.excluded_usage > 0 && `${rp(d.excluded_usage)} from Exclude PINs not counted`].filter(Boolean).join(' · ') },
+    { label: 'Used', value: rp(d.usage), note: [`${d.total_calls} calls`, d.excluded_usage > 0 && `${rp(d.excluded_usage)} from Excl. dept PINs not counted`].filter(Boolean).join(' · ') },
     { label: 'Remaining', value: budget ? rp(d.remaining) : '-', warn: isLow(d) },
     { label: 'Temp. balance', value: rp(d.topup_total), note: d.topup_total ? `used ${rp(d.topup_used)} (billed) · unused ${rp(d.topup_total - d.topup_used)}` : 'none this month' },
     { label: 'PINs', value: String(d.pin_count), note: d.limited_pins ? `${d.limited_pins} limited` : null, warn: Boolean(d.limited_pins) }
@@ -755,6 +866,20 @@ const levelInfo = (level) => {
   if (level === null || level === undefined) return null;
   const type = callTypes.value.find(t => t.rules.some(r => Number(r.value) === Number(level)));
   return type ? { text: `${level} · ${type.name}` } : { text: `${level} · No rate`, missing: true };
+};
+
+// Pilihan level dari aturan Call Types, ditambah level saat ini bila tidak ada aturannya (sama dengan menu Users)
+const levelOptions = (cur) => {
+  const opts = new Map();
+  for (const t of callTypes.value) for (const r of t.rules) opts.set(Number(r.value), `${Number(r.value)} · ${t.name}`);
+  if (cur !== null && cur !== undefined && !opts.has(cur)) opts.set(cur, `${cur} · No rate`);
+  return [...opts].sort((a, b) => a[0] - b[0]).map(([value, label]) => ({ value, label }));
+};
+
+// Pintasan ke Invoice / Call Logs memakai periode yang sedang dilihat di sini
+const usePeriod = () => {
+  store.setStartMonth(pickMonth.value + 1); store.setEndMonth(pickMonth.value + 1);
+  store.setStartYear(String(pickYear.value)); store.setEndYear(String(pickYear.value));
 };
 
 const minutes = (sec) => `${Math.floor(sec / 60)}m ${sec % 60}s`;
@@ -772,12 +897,28 @@ const savePin = async (pin, changes) => {
   }
 };
 
+// Nama dan level disimpan lewat endpoint Users: level ditulis ke CUCM (PIN limited: berlaku saat dipulihkan), tercatat di Audit Log dan Event Logs
+const levelChange = ref(null);
+const saveUser = async (pin, changes) => {
+  isActing.value = true;
+  try {
+    await axios.put(`/master/users/${pin.user_id}`, { pin: pin.pin, name: pin.owner_name, ...changes });
+    showNotification('authorization_level' in changes ? `PIN ${pin.pin}: level changed.` : `PIN ${pin.pin}: name saved.`);
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to update user.', 'error');
+  } finally {
+    isActing.value = false;
+    levelChange.value = null;
+    await fetchPins(form.value.id);
+  }
+};
+
 const togglePin = async (pin, field, value) => {
   try {
     await axios.put(`/master/department-pins/${pin.id}`, { [field]: value });
     pin[field] = value;
     // Exclude bisa langsung memulihkan/membatasi PIN (kuota user)
-    if (field === 'is_excluded') await Promise.all([fetchPins(form.value.id), fetchProfiles()]);
+    if (field === 'is_excluded' || field === 'is_user_excluded') await Promise.all([fetchPins(form.value.id), fetchProfiles()]);
   } catch (error) {
     showNotification(error.response?.data?.message || 'Failed to update PIN.', 'error');
     await fetchPins(form.value.id);

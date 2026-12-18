@@ -167,6 +167,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { Receipt, Search, Calendar, ChevronLeft, ChevronRight, Printer } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store, monthOptions, yearOptions } from '../../store/billingStore';
@@ -174,11 +175,13 @@ import BaseSelect from '../../components/BaseSelect.vue';
 import InvoiceDocument from './InvoiceDocument.vue';
 import './InvoiceEngine.css';
 
-const currentType = ref('user');
+// Pintasan dari menu lain: ?type=dept|user&q=cari&open=<id invoice-detail>
+const route = useRoute();
+const currentType = ref(route.query.type === 'dept' ? 'dept' : 'user');
 const invoiceData = ref([]);
 
 // Search & Pagination State
-const searchQuery = ref('');
+const searchQuery = ref(String(route.query.q || ''));
 const currentPage = ref(1);
 const itemsPerPage = 10;
 
@@ -204,17 +207,19 @@ const getName = (item) => {
 // Status PIN saat ini (bukan per periode)
 const userStatus = (item) => {
   if (!item.pin) return '-';
-  if (item.is_excluded) return 'Exclude';
   if (item.is_limited) return item.limit_reason === 'user' ? 'Limited · user quota' : 'Limited · budget';
+  if (item.is_excluded && item.is_user_excluded) return 'Exclude';
+  if (item.is_excluded) return 'Excl. dept';
+  if (item.is_user_excluded) return 'Excl. user';
   return item.user_quota ? `Quota ${rp(item.user_quota)}/mo` : 'Active';
 };
 
 // id yang dipakai endpoint /reports/invoice-detail
 const getId = (item) => (currentType.value === 'user' ? item.key : item.department_id || 'unassigned');
 
-const showDocument = ref(false);
-const documentType = ref('user');
-const documentId = ref('');
+const showDocument = ref(!!route.query.open);
+const documentType = ref(currentType.value);
+const documentId = ref(String(route.query.open || ''));
 const openDocument = (item) => {
   documentType.value = currentType.value;
   documentId.value = getId(item);
@@ -225,7 +230,7 @@ const openDocument = (item) => {
 const filteredInvoice = computed(() => {
   if (!searchQuery.value) return invoiceData.value;
   const q = searchQuery.value.toLowerCase();
-  return invoiceData.value.filter(item => getName(item).toLowerCase().includes(q) || (currentType.value === 'user' && (item.department || '').toLowerCase().includes(q)));
+  return invoiceData.value.filter(item => getName(item).toLowerCase().includes(q) || (currentType.value === 'user' && ((item.department || '').toLowerCase().includes(q) || (item.pin || '').includes(q))));
 });
 
 // Pagination Logic

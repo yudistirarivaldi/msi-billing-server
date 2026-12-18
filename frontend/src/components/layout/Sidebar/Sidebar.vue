@@ -189,13 +189,16 @@
 
 <script setup>
 import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, History, ChevronDown } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';
 
-const openMain = ref(true);
-const openMaster = ref(true);
-const openLogs = ref(true);
+// Buka/tutup grup diingat per browser, supaya tetap sama setelah refresh
+const saved = (() => { try { return JSON.parse(localStorage.getItem('sidebarGroups')) || {}; } catch { return {}; } })();
+const openMain = ref(saved.main ?? true);
+const openMaster = ref(saved.master ?? true);
+const openLogs = ref(saved.logs ?? true);
+watch([openMain, openMaster, openLogs], ([main, master, logs]) => localStorage.setItem('sidebarGroups', JSON.stringify({ main, master, logs })));
 
 // Groups near the bottom of the scrolling menu open below the fold; bring them into view once expanded.
 const reveal = (e) => {

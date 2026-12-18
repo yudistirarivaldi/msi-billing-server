@@ -192,6 +192,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
 import { Search, FileJson, ChevronLeft, ChevronRight, X } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import { store, monthOptions, yearOptions } from '../../store/billingStore';
@@ -217,7 +218,7 @@ const limit = 10;
 const calls = ref([]);
 const total = ref(0);
 const page = ref(1);
-const search = ref('');
+const search = ref(String(useRoute().query.q || '')); // ?q= dari pintasan Dept Profiles
 const callType = ref('');
 const isLoading = ref(false);
 
