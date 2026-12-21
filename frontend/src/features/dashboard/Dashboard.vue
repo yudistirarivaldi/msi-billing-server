@@ -39,7 +39,7 @@
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="w-10 h-10 rounded-2xl bg-[#D72821]/10 text-[#D72821] flex items-center justify-center"><Lock class="w-5 h-5" /></span>
-              <p class="text-sm font-black text-slate-800">Blocked PINs</p>
+              <p class="text-sm font-black text-slate-800">Out of Quota PIN</p>
             </div>
             <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider" :class="alerts.limited_pins.length ? 'bg-[#D72821]/10 text-[#D72821]' : 'bg-emerald-50 text-emerald-700'">
               <component :is="alerts.limited_pins.length ? AlertTriangle : CheckCircle2" class="w-3 h-3" />{{ alerts.limited_pins.length }}
@@ -154,7 +154,7 @@
 
       <!-- Biaya per jenis panggilan bulan ini; warna tetap per jenis -->
       <div class="glass p-8 rounded-[3rem] flex flex-col">
-        <h4 class="text-xl font-black text-[#D72821] tracking-tight mb-6">Cost by call type this month</h4>
+        <h4 class="text-xl font-black text-[#D72821] tracking-tight mb-6">Total Cost by Call Category</h4>
         <p v-if="!callTypes.length" class="py-12 text-center text-slate-500 italic text-xs">No calls this month</p>
         <template v-else>
           <div class="relative mx-auto w-56 h-56">
@@ -296,7 +296,7 @@ const kpiCards = computed(() => {
   return [
     { label: 'Cost this month', value: rp(all_cost), note: `${rp(usage)} counted against budgets` },
     { label: 'Budget used', value: budget ? `${Math.round((usage / budget) * 100)}%` : '-', note: budget ? `${rp(usage)} of ${rp(budget)}` : 'No department budgets set' },
-    { label: 'Blocked PINs', value: alerts.value.limited_pins.length, note: `${atThreshold} department(s) at alert threshold` }
+    { label: 'Out of Quota PIN', value: alerts.value.limited_pins.length, note: `${atThreshold} department(s) at alert threshold` }
   ];
 });
 

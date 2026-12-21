@@ -33,7 +33,8 @@ module.exports = (sequelize, DataTypes) => {
     pic_name: { type: DataTypes.STRING(255), allowNull: true },
     pic_email: { type: DataTypes.STRING(255), allowNull: true },
     alert_threshold: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
-    alert_sent_period: { type: DataTypes.STRING(7), allowNull: true }
+    alert_sent_period: { type: DataTypes.STRING(7), allowNull: true },
+    enforce_level: { type: DataTypes.INTEGER, allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartment',

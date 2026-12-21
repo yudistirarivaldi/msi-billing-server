@@ -3,6 +3,7 @@ const router = express.Router();
 const MasterDataController = require('../controllers/MasterDataController');
 const DepartmentProfileController = require('../controllers/DepartmentProfileController');
 const AccountController = require('../controllers/AccountController');
+const SetupController = require('../controllers/SetupController');
 
 // --- Master Call Types Routes ---
 router.get('/call-types', MasterDataController.getCallTypes);
@@ -31,11 +32,14 @@ router.get('/department-profiles/:id/pins', DepartmentProfileController.getPins)
 router.post('/department-profiles/:id/pins', DepartmentProfileController.addPins);
 router.get('/department-profiles/:id/usage', DepartmentProfileController.getUsage);
 router.get('/department-profiles/:id/events', DepartmentProfileController.getEvents);
+router.get('/department-profiles/:id/rates', DepartmentProfileController.getRates);
+router.put('/department-profiles/:id/rates', DepartmentProfileController.updateRates);
 router.get('/department-profiles/:id/topups', DepartmentProfileController.getTopups);
 router.post('/department-profiles/:id/topups', DepartmentProfileController.createTopup);
 router.post('/department-profiles/:id/sync', DepartmentProfileController.syncProfile);
 router.put('/department-pins/:id', DepartmentProfileController.updatePin);
 router.delete('/department-pins/:id', DepartmentProfileController.deletePin);
+router.post('/department-pins/:id/move', DepartmentProfileController.movePin);
 
 // --- Master Teams Routes ---
 router.get('/teams', MasterDataController.getTeams);
@@ -48,6 +52,9 @@ router.get('/accounts', AccountController.getAccounts);
 router.post('/accounts', AccountController.createAccount);
 router.put('/accounts/:id', AccountController.updateAccount);
 router.delete('/accounts/:id', AccountController.deleteAccount);
+
+// --- Setup checklist (status tiap langkah setup)
+router.get('/setup-status', SetupController.getStatus);
 
 // --- Audit Log (riwayat perubahan master data) ---
 router.get('/audit-logs', MasterDataController.getAuditLogs);

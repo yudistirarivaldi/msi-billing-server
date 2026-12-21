@@ -35,17 +35,17 @@ const route = useRoute();
 const title = computed(() => {
   return {
     Dashboard: 'Billing Dashboard',
-    Invoice: 'Invoice Engine',
+    Invoice: 'Invoice',
     Analytics: 'Cost Analytics',
     DepartmentProfiles: 'Department Profiles',
-    MasterCallTypes: 'Call Types',
-    MasterDepartments: 'Departments',
+    MasterCallTypes: 'Call Category',
     MasterTeams: 'Teams',
-    MasterUsers: 'Users',
+    MasterUsers: 'Users Profile',
     Accounts: 'Accounts',
     CallLogs: 'Call Logs',
     ImportMonitor: 'Import Monitor',
-    AuditLog: 'Audit Log'
+    AuditLog: 'Audit Log',
+    SetupChecklist: 'Setup Checklist'
   }[route.name] || 'Billing System';
 });
 
@@ -56,6 +56,7 @@ const subtitle = computed(() => ({
   Analytics: 'Communication expenses and usage patterns',
   DepartmentProfiles: 'Monthly budget, PINs and spending per department',
   CallLogs: 'Every call imported from CUCM, with its original CDR record',
-  ImportMonitor: 'Files in the CDR import folders. Updates every 30 seconds.'
+  ImportMonitor: 'Files in the CDR import folders. Updates every 30 seconds.',
+  SetupChecklist: 'What to set up after a deployment, and what is still missing'
 }[route.name] || 'Data Call Monitoring & Cost Analysis'));
 </script>

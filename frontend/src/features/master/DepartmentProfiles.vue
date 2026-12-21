@@ -34,7 +34,7 @@
       </div>
       <button @click="openModal()"
               class="flex items-center gap-3 bg-[#D72821] hover:bg-[#b01e19] text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-[#D72821]/30 hover:scale-105 active:scale-95">
-        <span>Add Profile</span>
+        <span>Add Department Profile</span>
       </button>
     </div>
 
@@ -164,7 +164,7 @@
     <div v-if="showModal" class="fixed inset-0 flex items-center justify-center z-50 p-4 bg-slate-900/20 backdrop-blur-sm animate-fade-in">
       <div class="modal-bg bg-[#111111] rounded-[2rem] w-full max-w-[90rem] overflow-visible shadow-2xl border border-white/10">
         <div class="modal-header rounded-t-[2rem] p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01]">
-          <h2 class="text-xl font-black text-[#D72821] tracking-tight">{{ form.id ? 'Edit Profile' : 'Add Profile' }}</h2>
+          <h2 class="text-xl font-black text-[#D72821] tracking-tight">{{ form.id ? 'Edit Department Profile' : 'Add Department Profile' }}</h2>
           <RouterLink v-if="form.id" :to="{ path: '/invoice', query: { type: 'dept', open: form.id } }" @click="usePeriod"
                       class="ml-auto mr-3 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline" :title="`Department invoice for ${monthNames[pickMonth]} ${pickYear}`">Open invoice</RouterLink>
           <button @click="showModal = false" class="p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 transition-all" aria-label="Close"><X class="w-4 h-4" /></button>
@@ -176,7 +176,7 @@
                     :class="tab === t.value ? 'border-[#D72821] text-[#D72821]' : 'border-transparent text-slate-500 hover:text-slate-400'">{{ t.label }}</button>
           </div>
 
-          <div v-show="tab === 'settings'" class="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          <div v-show="tab === 'settings'" class="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-2">
           <section class="space-y-4">
             <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Profile</h3>
             <div>
@@ -193,6 +193,19 @@
                 <input id="f-email" v-model="form.pic_email" type="email" maxlength="255" :class="inputClass">
               </div>
             </div>
+            <div>
+              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-teams">Teams</label>
+              <div v-if="deptTeams.length || teamAdds.length" class="flex flex-wrap gap-1.5 mb-2">
+                <span v-for="t in deptTeams" :key="t.id" class="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-xs font-bold">{{ t.name }}</span>
+                <span v-for="(t, i) in teamAdds" :key="t.id || `new-${t.name}`" class="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-lg bg-[#D72821]/10 text-[#D72821] text-xs font-bold">
+                  {{ t.name }}<span class="font-normal">{{ t.id ? `· from ${t.from}` : '· new' }}</span>
+                  <button type="button" @click="teamAdds.splice(i, 1)" :aria-label="`Remove ${t.name}`" class="p-0.5 rounded hover:bg-[#D72821] hover:text-white"><X :size="12" /></button>
+                </span>
+              </div>
+              <BaseSelect id="f-teams" :model-value="null" :options="teamOptions" searchable creatable aria-label="Team"
+                          placeholder="Add a team: pick one or type a new name" @update:model-value="addTeam" @create="newTeam" />
+              <p class="mt-1 text-[11px] text-slate-500">Saved with the profile. A team picked from another department moves here with its users. From then on, their calls whose PIN is not in a department count here; earlier calls stay with the old department. Move their PINs in the PINs tab too. Delete a team in the Teams menu.</p>
+            </div>
           </section>
 
           <section class="space-y-4">
@@ -208,6 +221,32 @@
                 <MoneyInput id="f-threshold" v-model="form.alert_threshold" required :class="inputClass" />
               </div>
             </div>
+            <div>
+              <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-enforce">Enforcing level when quota is used up</label>
+              <BaseSelect id="f-enforce" v-model="form.enforce_level" :options="[{ value: null, label: 'Server default (level 0 unless set on the server)' }, ...levelOptions(form.enforce_level)]" />
+            </div>
+          </section>
+
+          <section class="space-y-3 lg:col-span-2">
+            <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Call rates</h3>
+            <p class="text-xs text-slate-500">Default follows the Call Category menu. Custom sets this department's own rate per second. A change applies to calls imported after saving; calls already billed keep their cost.</p>
+            <p v-if="!form.id" class="text-xs text-slate-500">Save the profile first to set custom rates.</p>
+            <ul v-else class="divide-y divide-slate-200 dark:divide-white/10 rounded-xl border border-slate-200 dark:border-white/10 text-xs">
+              <li v-for="r in rates" :key="r.call_type_id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+                <span class="w-28 font-bold text-slate-800 dark:text-slate-200">{{ r.name }}</span>
+                <div class="flex gap-1" role="group" :aria-label="`${r.name} rate`">
+                  <button v-for="m in ['default', 'custom']" :key="m" type="button" @click="r.mode = m" :aria-pressed="r.mode === m"
+                          class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors"
+                          :class="r.mode === m ? 'bg-[#D72821] text-white' : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 hover:text-[#D72821]'">{{ m }}</button>
+                </div>
+                <span v-if="r.mode === 'default'" class="tabular-nums text-slate-600 dark:text-slate-400">{{ rateText(r.default_rate) }}</span>
+                <div v-else class="flex items-center gap-2">
+                  <div class="w-36"><MoneyInput :id="`rate-${r.call_type_id}`" v-model="r.value" :decimals="4" required :aria-label="`${r.name} custom rate per second`" :class="inputClass" /></div>
+                  <span class="text-slate-500">/s · default {{ rateText(r.default_rate) }}</span>
+                </div>
+              </li>
+              <li v-if="!rates.length" class="px-4 py-2.5 text-slate-500">No billable call type. Add one in the Call Category menu.</li>
+            </ul>
           </section>
 
           <section v-if="form.id" class="space-y-3 lg:col-span-2">
@@ -244,8 +283,8 @@
             <div class="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-200 dark:border-white/10">
               <div class="min-w-0">
                 <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">PINs of this department ({{ pins.length }})</h3>
-                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel in CUCM · Owner = name in Users. Changing Owner or Level here saves to Users; a level change is written to CUCM.</p>
-                <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Excl. dept: keeps calling when the department budget is used up, and its calls do not use the budget. Excl. user: its user quota does not apply. Tick both for unlimited. Usage is always recorded. The same boxes are in the Users menu.</p>
+                <p class="mt-1 text-[10px] text-slate-500">Usage for {{ monthNames[pickMonth] }} {{ pickYear }} · PIN = authorizationCodeValue · Description = authCodeDescription · Level = authorizationLevel in CUCM · Owner = name in Users Profile. Changing Owner or Level here saves to Users Profile; a level change is written to CUCM.</p>
+                <p class="mt-1 text-[10px] text-slate-500">A PIN can call only while both its user quota and the department budget have room. Excl. dept: keeps calling when the department budget is used up, and its calls do not use the budget. Excl. user: its user quota does not apply. Tick both for unlimited. Usage is always recorded. The same boxes are in the Users Profile menu.</p>
               </div>
               <div class="flex items-center gap-4">
                 <input v-if="pins.length" v-model="pinQuery" type="text" placeholder="Search PIN or description" aria-label="Search PIN or description"
@@ -261,6 +300,7 @@
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest pl-4 w-10">#</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">PIN</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Owner</th>
+                    <th class="p-3 text-[10px] font-bold uppercase tracking-widest" title="Team of the PIN's user (Users Profile)">Team</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Description</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">Level</th>
                     <th class="p-3 text-[10px] font-bold uppercase tracking-widest">User quota (Rp)</th>
@@ -280,15 +320,20 @@
                     </td>
                     <td class="p-3 text-xs font-bold whitespace-nowrap">
                       <div class="flex items-center gap-1">
-                        <input v-if="p.user_id" type="text" maxlength="255" :value="p.owner_name || ''" placeholder="No name" :aria-label="`Name of PIN ${p.pin} in Users`"
+                        <input v-if="p.user_id" type="text" maxlength="255" :value="p.owner_name || ''" placeholder="No name" :aria-label="`Name of PIN ${p.pin} in Users Profile`"
                                @change="saveUser(p, { name: $event.target.value })"
                                class="modal-input w-full min-w-36 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50">
-                        <span v-else class="text-slate-500" title="This PIN is not in Users: run Sync from CUCM in Users">Not in Users</span>
+                        <span v-else class="text-slate-500" title="This PIN is not in Users Profile: run Sync from CUCM in Users Profile">Not in Users Profile</span>
                         <button type="button" @click="openPin = openPin === p.id ? null : p.id" :aria-expanded="openPin === p.id" :aria-label="`Calls by type and links for PIN ${p.pin}`"
                                 class="p-1 rounded-lg text-slate-500 hover:text-[#D72821] hover:bg-[#D72821]/10" title="Calls by type and links">
                           <ChevronDown class="w-3.5 h-3.5 transition-transform" :class="openPin === p.id && 'rotate-180'" />
                         </button>
                       </div>
+                    </td>
+                    <td class="p-3">
+                      <BaseSelect v-if="p.user_id" inline :modelValue="p.team_id" :options="pinTeamOptions(p)" placeholder="No team"
+                                  @update:modelValue="v => v !== p.team_id && savePin(p, { team_id: v })" :aria-label="`Team of PIN ${p.pin}`" />
+                      <span v-else class="text-xs text-slate-500" title="No user for this PIN in Users Profile">-</span>
                     </td>
                     <td class="p-3">
                       <input :id="`pd-${p.id}`" type="text" maxlength="100" :value="p.description || ''" placeholder="-" aria-label="Description (authCodeDescription)"
@@ -301,7 +346,7 @@
                         <span v-if="p.is_limited" class="block px-2 text-[10px] text-slate-500">Given back when unlocked:</span>
                         <BaseSelect inline :modelValue="p.authorization_level" :options="levelOptions(p.authorization_level)" placeholder="-"
                                     @update:modelValue="v => v !== p.authorization_level && (levelChange = { pin: p, level: v })" :aria-label="`Level of PIN ${p.pin}`" />
-                        <RouterLink v-if="levelInfo(p.authorization_level)?.missing" to="/master-call-types" class="block px-2 text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline" title="No call type rule for this level: calls are billed Rp 0">Set rate in Call Types</RouterLink>
+                        <RouterLink v-if="levelInfo(p.authorization_level)?.missing" to="/master-call-types" class="block px-2 text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline" title="No call type rule for this level: calls are billed Rp 0">Set rate in Call Category</RouterLink>
                       </template>
                       <template v-else-if="p.is_limited && p.limited_level !== null">
                         <span class="block text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }}</span>
@@ -309,7 +354,7 @@
                       </template>
                       <span v-else-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
                             :class="levelInfo(p.authorization_level).missing ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'"
-                            :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM in Users)'">{{ levelInfo(p.authorization_level).text }}</span>
+                            :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Category: calls are billed Rp 0' : 'From CUCM (Sync from CUCM in Users Profile)'">{{ levelInfo(p.authorization_level).text }}</span>
                       <span v-else class="text-xs text-slate-500">-</span>
                     </td>
                     <td class="p-3">
@@ -330,11 +375,12 @@
                       <input type="checkbox" :checked="p.is_user_excluded" @change="togglePin(p, 'is_user_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${p.pin} from its user quota`" class="w-4 h-4 accent-[#D72821]">
                     </td>
                     <td class="p-3 pr-4 text-right">
-                      <button type="button" @click="removePin(p)" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Unlock the PIN first: raise its user quota, tick Exclude or add temporary balance' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
+                      <button type="button" @click="pinMove = { pin: p, department_id: null, team_id: null }" :disabled="p.is_limited" class="mb-1 p-1.5 rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Unlock the PIN first: raise its user quota, tick Exclude or add temporary balance' : 'Move to another department'" :aria-label="`Move PIN ${p.pin} to another department`"><ArrowRightLeft class="w-3.5 h-3.5" /></button>
+                      <button type="button" @click="pinToRemove = p" :disabled="p.is_limited" class="p-1.5 rounded-lg bg-[#D72821]/10 text-[#D72821] hover:bg-[#D72821] hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed" :title="p.is_limited ? 'Unlock the PIN first: raise its user quota, tick Exclude or add temporary balance' : 'Remove PIN'" aria-label="Remove PIN"><Trash2 class="w-3.5 h-3.5" /></button>
                     </td>
                   </tr>
                   <tr :class="openPin === p.id ? 'bg-slate-50/60 dark:bg-white/[0.02]' : '!border-0'">
-                    <td colspan="9" class="p-0">
+                    <td colspan="11" class="p-0">
                       <div class="grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none"
                            :class="openPin === p.id ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'" :inert="openPin !== p.id">
                         <div class="overflow-hidden">
@@ -344,7 +390,7 @@
                               <nav class="flex gap-4 text-[10px] font-black uppercase tracking-widest" :aria-label="`Open PIN ${p.pin} in`">
                                 <RouterLink :to="{ path: '/invoice', query: { type: 'user', open: `pin:${p.pin}` } }" @click="usePeriod" class="text-[#D72821] hover:underline">Invoice</RouterLink>
                                 <RouterLink :to="{ path: '/call-logs', query: { q: p.pin } }" @click="usePeriod" class="text-[#D72821] hover:underline">Call Logs</RouterLink>
-                                <RouterLink :to="{ path: '/master-users', query: { q: p.pin } }" class="text-[#D72821] hover:underline">Users</RouterLink>
+                                <RouterLink :to="{ path: '/master-users', query: { q: p.pin } }" class="text-[#D72821] hover:underline">Users Profile</RouterLink>
                               </nav>
                             </div>
                             <p v-if="p.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
@@ -680,10 +726,40 @@
       @cancel="levelChange = null"
     />
     <ConfirmModal
+      :show="!!pinMove"
+      title="Move PIN"
+      :message="pinMove ? `PIN ${pinMove.pin.pin}${pinMove.pin.owner_name ? ` (${pinMove.pin.owner_name})` : ''} moves from ${form.name} with its user quota and Exclude settings. Calls already billed stay in ${form.name}.` : ''"
+      confirmText="Move PIN"
+      :isLoading="isActing"
+      @confirm="movePin"
+      @cancel="pinMove = null"
+    >
+      <div v-if="pinMove" class="w-full space-y-3 text-left">
+        <div>
+          <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="mv-dept">Department</label>
+          <BaseSelect id="mv-dept" v-model="pinMove.department_id" :options="moveDeptOptions" searchable placeholder="Choose a department"
+                      @update:modelValue="pinMove.team_id = null" />
+        </div>
+        <div v-if="pinMove.pin.user_id">
+          <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="mv-team">Team</label>
+          <BaseSelect id="mv-team" v-model="pinMove.team_id" :options="moveTeamOptions" placeholder="No team" />
+        </div>
+      </div>
+    </ConfirmModal>
+    <ConfirmModal
+      :show="!!pinToRemove"
+      title="Remove PIN"
+      :message="pinToRemove ? `PIN ${pinToRemove.pin}${pinToRemove.owner_name ? ` (${pinToRemove.owner_name})` : ''} leaves ${form.name}. Calls already billed stay here. Its user quota and Exclude settings are cleared. To move it, add it in the PINs tab of the other department.` : ''"
+      confirmText="Remove PIN"
+      :isLoading="isActing"
+      @confirm="removePin"
+      @cancel="pinToRemove = null"
+    />
+    <ConfirmModal
       :show="showConfirmModal"
-      title="Delete Department"
+      title="Delete Department Profile"
       message="Deleting a department also removes its PINs and call type rates. Calls already billed keep their cost. This cannot be undone."
-      confirmText="Delete Department"
+      confirmText="Delete Department Profile"
       :isLoading="isDeleting"
       @confirm="executeDelete"
       @cancel="showConfirmModal = false; itemToDelete = null"
@@ -693,7 +769,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { LayoutGrid, Pencil, Trash2, X, CheckCircle2, AlertCircle, Search, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next';
+import { LayoutGrid, Pencil, Trash2, X, ArrowRightLeft, CheckCircle2, AlertCircle, Search, List, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 import ConfirmModal from '../../components/ConfirmModal.vue';
 import PinPicker from '../../components/PinPicker.vue';
@@ -979,10 +1055,51 @@ watch(tab, async (t) => {
   } catch { showNotification('Failed to load data.', 'error'); }
 });
 const periodLabel = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-const emptyForm = () => ({ id: null, name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0 });
+const emptyForm = () => ({ id: null, name: '', pic_name: '', pic_email: '', monthly_budget: 0, alert_threshold: 0, enforce_level: null });
 const form = ref(emptyForm());
 
 const topups = ref([]);
+// Rate per call type: mode default = ikut menu Call Types, custom = value milik departemen ini
+const rates = ref([]);
+const rateText = (n) => `Rp ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })}/s`;
+const fetchRates = async (id) => {
+  rates.value = (await axios.get(`${apiBase}/${id}/rates`)).data
+    .map(r => ({ ...r, mode: r.custom_rate === null ? 'default' : 'custom', value: r.custom_rate }));
+};
+const changedRates = () => rates.value
+  .map(r => ({ call_type_id: r.call_type_id, custom_rate: r.mode === 'custom' ? r.value : null, before: r.custom_rate }))
+  .filter(r => r.custom_rate !== r.before);
+
+// Tim: yang tersimpan di departemen ini + tambahan sebelum Save (tanpa id = tim baru, dengan id = dipindah dari departemen lain)
+const allTeams = ref([]);
+const teamAdds = ref([]);
+const fetchTeams = async () => { allTeams.value = (await axios.get('/master/teams')).data; };
+const deptTeams = computed(() => form.value.id ? allTeams.value.filter(t => t.department_id === form.value.id) : []);
+const teamOptions = computed(() => allTeams.value
+  .filter(t => t.department_id !== form.value.id && !teamAdds.value.some(a => a.id === t.id))
+  .map(t => ({ value: t.id, label: `${t.name} · now in ${t.department?.name || '-'}` })));
+const addTeam = (id) => {
+  const t = allTeams.value.find(x => x.id === id);
+  if (t) teamAdds.value.push({ id, name: t.name, from: t.department?.name || '-' });
+};
+const newTeam = (name) => {
+  const same = (t) => t.name.toLowerCase() === name.toLowerCase();
+  if (!deptTeams.value.some(same) && !teamAdds.value.some(same)) teamAdds.value.push({ id: null, name: name.slice(0, 255) });
+};
+// Team per PIN: team departemen ini; team lama dari departemen lain tetap tampil supaya nilainya tidak hilang diam-diam
+const pinTeamOptions = (p) => {
+  const opts = [{ value: null, label: 'No team' }, ...deptTeams.value.map(t => ({ value: t.id, label: t.name }))];
+  const other = p.team_id && !deptTeams.value.some(t => t.id === p.team_id) && allTeams.value.find(t => t.id === p.team_id);
+  if (other) opts.push({ value: other.id, label: `${other.name} · in ${other.department?.name || '-'}` });
+  return opts;
+};
+const saveTeams = async (id) => {
+  for (const t of teamAdds.value) {
+    if (t.id) await axios.put(`/master/teams/${t.id}`, { department_id: id });
+    else await axios.post('/master/teams', { name: t.name, department_id: id });
+  }
+};
+
 const fetchTopups = async (id) => {
   topups.value = (await axios.get(`${apiBase}/${id}/topups`, { params: { month: pickMonth.value + 1, year: pickYear.value } })).data;
 };
@@ -993,10 +1110,12 @@ const fetchPins = async (id) => {
 
 const openModal = async (dept = null) => {
   form.value = dept
-    ? { id: dept.id, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.current_budget, alert_threshold: dept.alert_threshold }
+    ? { id: dept.id, name: dept.name, pic_name: dept.pic_name || '', pic_email: dept.pic_email || '', monthly_budget: dept.current_budget, alert_threshold: dept.alert_threshold, enforce_level: dept.enforce_level ?? null }
     : emptyForm();
   pins.value = [];
   topups.value = [];
+  rates.value = [];
+  teamAdds.value = [];
   usage.value = null;
   resetUsageFilters();
   showAllPins.value = false;
@@ -1009,8 +1128,10 @@ const openModal = async (dept = null) => {
   tab.value = 'settings';
   showModal.value = true;
   fetchUsers();
+  fetchTeams().catch(() => showNotification('Failed to load teams.', 'error'));
   if (dept) {
     try { await Promise.all([fetchPins(dept.id), fetchTopups(dept.id)]); } catch { showNotification('Failed to load PINs.', 'error'); }
+    fetchRates(dept.id).catch(() => showNotification('Failed to load call rates.', 'error'));
   }
 };
 
@@ -1034,7 +1155,7 @@ const saveProfile = async () => {
   const f = form.value;
   const payload = {
     name: f.name, pic_name: f.pic_name, pic_email: f.pic_email,
-    monthly_budget: f.monthly_budget, alert_threshold: f.alert_threshold
+    monthly_budget: f.monthly_budget, alert_threshold: f.alert_threshold, enforce_level: f.enforce_level
   };
   try {
     if (f.id) {
@@ -1049,10 +1170,21 @@ const saveProfile = async () => {
   }
   try {
     let message = 'Profile saved.';
-    if (pinsList.value.length) message = `Profile saved. ${await addPins(f.id)}.`;
-    showNotification(message);
+    let failed = false;
+    const rateChanges = changedRates();
+    if (rateChanges.length) {
+      try { await axios.put(`${apiBase}/${f.id}/rates`, { rates: rateChanges }); }
+      catch (error) { failed = true; message = `Profile saved, but call rates failed: ${error.response?.data?.message || 'unknown error'}.`; }
+    }
+    if (teamAdds.value.length) {
+      try { await saveTeams(f.id); }
+      catch (error) { failed = true; message = `Profile saved, but teams failed: ${error.response?.data?.error || 'unknown error'}.`; }
+      teamAdds.value = [];
+    }
+    if (pinsList.value.length) message += ` ${await addPins(f.id)}.`;
+    showNotification(message, failed ? 'error' : 'success');
     // Modal tetap terbuka supaya bisa lanjut edit tanpa membuka ulang
-    await Promise.all([fetchProfiles(), fetchPins(f.id), fetchTopups(f.id)]);
+    await Promise.all([fetchProfiles(), fetchPins(f.id), fetchTopups(f.id), fetchRates(f.id), fetchTeams()]);
   } catch (error) {
     // Profil sudah tersimpan; form tetap terbuka (f.id terisi) supaya PIN bisa dicoba lagi tanpa membuat profil kedua
     showNotification(`Profile saved, but PINs failed: ${error.response?.data?.message || 'unknown error'}`, 'error');
@@ -1143,13 +1275,42 @@ const togglePin = async (pin, field, value) => {
   }
 };
 
-const removePin = async (pin) => {
+// Pindah PIN: departemen tujuan + team (opsional) milik departemen tujuan
+const pinMove = ref(null);
+const moveDeptOptions = computed(() => report.value.data.filter(d => d.id !== form.value.id).map(d => ({ value: d.id, label: d.name })));
+const moveTeamOptions = computed(() => [{ value: null, label: 'No team' },
+  ...allTeams.value.filter(t => t.department_id === pinMove.value?.department_id).map(t => ({ value: t.id, label: t.name }))]);
+const movePin = async () => {
+  const { pin, department_id, team_id } = pinMove.value;
+  if (!department_id) { showNotification('Choose the department to move to.', 'error'); return; }
+  isActing.value = true;
+  try {
+    const { data } = await axios.post(`/master/department-pins/${pin.id}/move`, { department_id, team_id });
+    showNotification(`PIN ${pin.pin} moved to ${data.department}.`);
+    pinMove.value = null;
+    await fetchPins(form.value.id);
+    fetchProfiles();
+  } catch (error) {
+    showNotification(error.response?.data?.message || 'Failed to move PIN.', 'error');
+  } finally {
+    isActing.value = false;
+  }
+};
+
+const pinToRemove = ref(null);
+const removePin = async () => {
+  const pin = pinToRemove.value;
+  isActing.value = true;
   try {
     await axios.delete(`/master/department-pins/${pin.id}`);
+    showNotification(`PIN ${pin.pin} removed from ${form.value.name}.`);
     await fetchPins(form.value.id);
     fetchProfiles();
   } catch (error) {
     showNotification(error.response?.data?.message || 'Failed to remove PIN.', 'error');
+  } finally {
+    isActing.value = false;
+    pinToRemove.value = null;
   }
 };
 
@@ -1213,7 +1374,7 @@ const executeDelete = async () => {
     fetchProfiles();
   } catch (error) {
     console.error('Error deleting department:', error);
-    showNotification(error.response?.data?.error || 'Failed to delete department.', 'error');
+    showNotification(error.response?.data?.error || 'Failed to Delete Department Profile.', 'error');
   } finally {
     isDeleting.value = false;
     showConfirmModal.value = false;

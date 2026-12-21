@@ -18,7 +18,7 @@
 
     <div class="glass rounded-[3rem] overflow-hidden flex flex-col border border-slate-200 dark:border-white/10">
       <div class="p-8 border-b border-slate-200 dark:border-white/5">
-        <h4 class="text-xl font-black text-[#D72821] tracking-tight">Call Types Overview</h4>
+        <h4 class="text-xl font-black text-[#D72821] tracking-tight">Call Category Overview</h4>
         <p class="mt-1 text-xs text-slate-500">Each imported call gets its type from the CDR field authorizationLevel (0 Internal, 5 Local, 10 Mobile Phone, 12 SLJJ, 15 SLI). Scope groups them as Internal, National (5, 10, 12) or International (15). A level with no type is counted as Internal. Built-in types keep their names; their levels, rate and status can be changed.</p>
       </div>
       <div class="overflow-x-auto">

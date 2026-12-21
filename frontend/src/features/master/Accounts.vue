@@ -18,7 +18,7 @@
     <div class="glass rounded-[3rem] overflow-hidden flex flex-col border border-slate-200 dark:border-white/10">
       <div class="p-8 border-b border-slate-200 dark:border-white/5">
         <h4 class="text-xl font-black text-[#D72821] tracking-tight">Login Accounts</h4>
-        <p class="mt-1 text-xs text-slate-500">Accounts that can sign in to this application. Every account has the same access. Phone extensions are managed in Users.</p>
+        <p class="mt-1 text-xs text-slate-500">Accounts that can sign in to this application. Every account has the same access. Phone extensions are managed in Users Profile.</p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">

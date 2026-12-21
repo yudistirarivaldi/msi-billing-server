@@ -7,12 +7,12 @@ import CostAnalytics from '../features/analytics/CostAnalytics.vue';
 import CallLogs from '../features/calls/CallLogs.vue';
 import ImportMonitor from '../features/imports/ImportMonitor.vue';
 import MasterUsers from '../features/master/MasterUsers.vue';
-import MasterDepartments from '../features/master/MasterDepartments.vue';
 import MasterTeams from '../features/master/MasterTeams.vue';
 import MasterCallTypes from '../features/master/MasterCallTypes.vue';
 import DepartmentProfiles from '../features/master/DepartmentProfiles.vue';
 import Accounts from '../features/master/Accounts.vue';
 import AuditLog from '../features/master/AuditLog.vue';
+import SetupChecklist from '../features/setup/SetupChecklist.vue';
 
 const routes = [
   {
@@ -59,9 +59,7 @@ const routes = [
   },
   {
     path: '/master-departments',
-    name: 'MasterDepartments',
-    component: MasterDepartments,
-    meta: { requiresAuth: true }
+    redirect: '/department-profiles'
   },
   {
     path: '/department-profiles',
@@ -91,6 +89,12 @@ const routes = [
     path: '/audit-log',
     name: 'AuditLog',
     component: AuditLog,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/setup',
+    name: 'SetupChecklist',
+    component: SetupChecklist,
     meta: { requiresAuth: true }
   }
 ];

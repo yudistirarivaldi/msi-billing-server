@@ -291,7 +291,7 @@ exports.updateUser = async (req, res) => {
       // Level diubah dari menu Users ikut tercatat di Event Logs departemen pemilik PIN
       const levelChange = diff('level', old.level, user.authorization_level);
       const deptPin = levelChange && await db.masterdepartmentpin.findOne({ where: { pin: user.pin }, attributes: ['department_id'] });
-      if (deptPin) await logEvent(deptPin.department_id, 'pin', `PIN ${user.pin}: ${levelChange} (Users menu)`, by(req), user.pin);
+      if (deptPin) await logEvent(deptPin.department_id, 'pin', `PIN ${user.pin}: ${levelChange} (Users Profile)`, by(req), user.pin);
     }
     res.json(user);
   } catch (error) {

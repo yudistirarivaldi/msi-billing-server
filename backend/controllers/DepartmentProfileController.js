@@ -15,6 +15,8 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const sendError = (res, error) => res.status(error.status || 500).json({ message: error.message });
 
 const by = (req) => req.user?.username || null;
+// id dari body dicek dulu supaya teks sembarang jadi 400, bukan error query uuid Postgres (500)
+const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v ?? ''));
 const rupiah = (n) => `Rp ${Math.round(Number(n)).toLocaleString('en-US')}`;
 const monthLabel = (period) => new Date(`${period}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
@@ -25,7 +27,16 @@ const money = (value, label) => {
   return n;
 };
 
-// Validasi body profil. Rate tipe panggilan hanya diatur di menu Call Types.
+// Validasi body profil. Rate custom per tipe panggilan disimpan terpisah lewat /rates.
+// Enforcing level: level FAC saat PIN dibatasi (8a, kosong = bawaan server CUCM_FAC_LIMIT_LEVEL).
+const levelField = (v, label) => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 255) throw fail(400, `${label} must be a whole number from 0 to 255`);
+  return n;
+};
+const levelText = (n) => (n === null ? 'server default' : `level ${n}`);
+
 const parseProfile = async (body) => {
   const text = (v, label, max, required) => {
     const s = String(v ?? '').trim();
@@ -40,7 +51,8 @@ const parseProfile = async (body) => {
     name: text(body.name, 'Name', 255, true),
     pic_name: text(body.pic_name, 'PIC name', 255),
     pic_email: picEmail,
-    alert_threshold: money(body.alert_threshold, 'Alert threshold')
+    alert_threshold: money(body.alert_threshold, 'Alert threshold'),
+    enforce_level: levelField(body.enforce_level, 'Enforcing level')
   };
 
   // Budget bulanan berlaku mulai budget_from (YYYY-MM, bawaan bulan ini). Bulan yang sudah lewat tidak boleh diubah.
@@ -121,6 +133,7 @@ exports.getProfiles = async (req, res) => {
         topup_used: base > 0 ? Math.min(topupTotal, Math.max(0, used - base)) : 0,
         excluded_usage: u ? parseFloat(u.excluded_cost) : 0,
         alert_threshold: parseFloat(d.alert_threshold),
+        enforce_level: d.enforce_level,
         usage: used,
         total_calls: u ? parseInt(u.total_calls, 10) : 0,
         remaining: budget - used,
@@ -195,6 +208,7 @@ exports.updateProfile = async (req, res) => {
       }
       if (dept.name !== profile.name) changes.push(`Name "${dept.name}" to "${profile.name}"`);
       if (parseFloat(dept.alert_threshold) !== profile.alert_threshold) changes.push(`Alert threshold ${rupiah(dept.alert_threshold)} to ${rupiah(profile.alert_threshold)}`);
+      if (dept.enforce_level !== profile.enforce_level) changes.push(`Enforcing level ${levelText(dept.enforce_level)} to ${levelText(profile.enforce_level)} (applies to the next limit)`);
       await dept.update(profile, { transaction });
     });
     if (changes.length) await logEvent(id, 'profile', changes.join('; '), by(req));
@@ -247,7 +261,7 @@ exports.getPins = async (req, res) => {
       raw: true
     });
     const [owners, usage] = await Promise.all([
-      db.masterusersextension.findAll({ where: { pin: pins.map(p => p.pin) }, attributes: ['id', 'pin', 'name'], raw: true }),
+      db.masterusersextension.findAll({ where: { pin: pins.map(p => p.pin) }, attributes: ['id', 'pin', 'name', 'team_id'], raw: true }),
       db.sequelize.query(
         `SELECT pin, call_type, COUNT(*) AS calls, SUM(duration) AS duration, SUM(cost) AS cost
          FROM calls_processed WHERE pin IN (:pins) AND normalized_time BETWEEN :start AND :end GROUP BY pin, call_type`,
@@ -262,6 +276,7 @@ exports.getPins = async (req, res) => {
         owner_name: ownerOf.get(p.pin)?.name || null,
         // Level dan nama diubah lewat endpoint Users (menulis ke CUCM), jadi butuh id user
         user_id: ownerOf.get(p.pin)?.id || null,
+        team_id: ownerOf.get(p.pin)?.team_id || null,
         calls: rows.reduce((n, r) => n + parseInt(r.calls, 10), 0),
         duration: rows.reduce((n, r) => n + parseInt(r.duration, 10), 0),
         cost: rows.reduce((n, r) => n + parseFloat(r.cost), 0),
@@ -337,11 +352,25 @@ exports.updatePin = async (req, res) => {
       if (raw !== null && !(Number.isFinite(raw) && raw > 0 && raw <= 1e12)) throw fail(400, 'User quota must be more than 0, or empty for no quota');
       changes.user_quota = raw;
     }
-    if (Object.keys(changes).length === 0) throw fail(400, 'Nothing to update');
+    const teamGiven = req.body.team_id !== undefined;
+    if (Object.keys(changes).length === 0 && !teamGiven) throw fail(400, 'Nothing to update');
     const pin = await db.masterdepartmentpin.findByPk(req.params.id);
     if (!pin) throw fail(404, 'PIN not found');
-    await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
+    // Team melekat ke user pemilik PIN (menu Users), hanya team milik departemen PIN ini; null = tanpa team
+    let owner, team, oldTeam;
+    if (teamGiven) {
+      owner = await db.masterusersextension.findOne({ where: { pin: pin.pin }, include: [{ model: db.masterteam, as: 'team', attributes: ['name'] }] });
+      if (!owner) throw fail(400, 'This PIN has no user in Users Profile, so it cannot have a team');
+      team = req.body.team_id && isUuid(req.body.team_id) ? await db.masterteam.findOne({ where: { id: req.body.team_id, department_id: pin.department_id } }) : null;
+      if (req.body.team_id && !team) throw fail(400, 'Team not found in this department');
+      oldTeam = owner.team?.name || null;
+    }
+    if (Object.keys(changes).length) await db.masterdepartmentpin.update(changes, { where: { id: req.params.id } });
     const notes = [];
+    if (teamGiven && owner.team_id !== (team?.id || null)) {
+      await owner.update({ team_id: team?.id || null });
+      notes.push(`team ${oldTeam || 'none'} to ${team?.name || 'none'}`);
+    }
     const deptChanged = changes.is_excluded !== undefined && changes.is_excluded !== pin.is_excluded;
     const userChanged = changes.is_user_excluded !== undefined && changes.is_user_excluded !== pin.is_user_excluded;
     if (deptChanged) notes.push(changes.is_excluded ? 'Exclude dept on' : 'Exclude dept off');
@@ -363,7 +392,35 @@ exports.updatePin = async (req, res) => {
       await facLimit.restoreUserLimited(pin.department_id, by(req)).catch(() => {});
       await facLimit.limitOverUserQuota().catch(() => {});
     }
-    res.json({ id: req.params.id, ...changes });
+    res.json({ id: req.params.id, ...changes, ...(teamGiven && { team_id: team?.id || null }) });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Pindah PIN ke departemen lain dalam satu langkah (tanpa jeda PIN tanpa departemen): kuota, Exclude dan deskripsi ikut.
+// Riwayat panggilan tetap di departemen asal (terkunci saat import). Budget departemen tujuan berlaku mulai import berikutnya.
+exports.movePin = async (req, res) => {
+  try {
+    const pin = await db.masterdepartmentpin.findByPk(req.params.id, { include: [{ model: db.masterdepartment, as: 'department', attributes: ['name'] }] });
+    if (!pin) throw fail(404, 'PIN not found');
+    if (pin.is_limited) throw fail(400, 'This PIN is limited in CUCM. Raise its user quota, tick Exclude or add temporary balance before moving it.');
+    const target = isUuid(req.body.department_id) && await db.masterdepartment.findByPk(req.body.department_id, { attributes: ['id', 'name'] });
+    if (!target) throw fail(400, 'Choose the department to move to');
+    const fromId = pin.department_id;
+    if (target.id === fromId) throw fail(400, 'The PIN is already in this department');
+    const team = req.body.team_id && isUuid(req.body.team_id) ? await db.masterteam.findOne({ where: { id: req.body.team_id, department_id: target.id } }) : null;
+    if (req.body.team_id && !team) throw fail(400, 'Team not found in the target department');
+    const owner = await db.masterusersextension.findOne({ where: { pin: pin.pin }, include: [{ model: db.masterteam, as: 'team', attributes: ['department_id'] }] });
+    // Team lama milik departemen asal tidak cocok lagi: ganti ke team pilihan, atau kosongkan
+    const newTeamId = team ? team.id : owner?.team?.department_id === fromId ? null : owner?.team_id;
+    await db.sequelize.transaction(async (transaction) => {
+      await pin.update({ department_id: target.id }, { transaction });
+      if (owner && owner.team_id !== newTeamId) await owner.update({ team_id: newTeamId }, { transaction });
+    });
+    await logEvent(fromId, 'pin', `PIN ${pin.pin} moved to "${target.name}"`, by(req), pin.pin);
+    await logEvent(target.id, 'pin', `PIN ${pin.pin} moved from "${pin.department.name}"${team ? `, team ${team.name}` : ''}`, by(req), pin.pin);
+    res.json({ message: 'PIN moved', department: target.name });
   } catch (error) {
     sendError(res, error);
   }
@@ -377,6 +434,52 @@ exports.deletePin = async (req, res) => {
     if (!count) throw fail(404, 'PIN not found');
     await logEvent(pin.department_id, 'pin', `PIN ${pin.pin} removed`, by(req), pin.pin);
     res.json({ message: 'PIN deleted' });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Rate per tipe panggilan untuk departemen: custom_rate null = ikut rate default di menu Call Types.
+const ratesOf = (id) => db.sequelize.query(
+  `SELECT t.id AS call_type_id, t.name, t.rate_per_second AS default_rate, d.rate_per_second AS custom_rate
+   FROM master_call_types t LEFT JOIN master_department_call_types d ON d.call_type_id = t.id AND d.department_id = :id
+   WHERE t.is_active AND t.scope <> 'Internal' ORDER BY t.id`,
+  { replacements: { id }, type: QueryTypes.SELECT }
+).then(rows => rows.map(r => ({ ...r, default_rate: parseFloat(r.default_rate), custom_rate: r.custom_rate === null ? null : parseFloat(r.custom_rate) })));
+
+exports.getRates = async (req, res) => {
+  try {
+    res.json(await ratesOf(req.params.id));
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// Body: { rates: [{ call_type_id, custom_rate }] }, custom_rate null = kembali ke default. Berlaku untuk panggilan yang diimpor setelahnya.
+exports.updateRates = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!Array.isArray(req.body.rates)) throw fail(400, 'rates must be a list');
+    if (!await db.masterdepartment.findByPk(id)) throw fail(404, 'Department not found');
+    const current = new Map((await ratesOf(id)).map(r => [r.call_type_id, r]));
+    const fmt = (n) => `Rp ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })}/s`;
+    const changes = [];
+    await db.sequelize.transaction(async (transaction) => {
+      for (const { call_type_id: typeId, custom_rate: input } of req.body.rates) {
+        const row = current.get(Number(typeId));
+        if (!row) throw fail(400, `Unknown call type ${typeId}`);
+        const rate = input === null || input === '' || input === undefined ? null : Number(input);
+        // master_department_call_types.rate_per_second DECIMAL(10,4)
+        if (rate !== null && !(Number.isFinite(rate) && rate >= 0 && rate < 1e6)) throw fail(400, `${row.name}: rate per second must be a number from 0 to 999,999`);
+        if (rate === row.custom_rate) continue;
+        if (rate === null) await db.masterdepartmentcalltype.destroy({ where: { department_id: id, call_type_id: row.call_type_id }, transaction });
+        else await db.masterdepartmentcalltype.upsert({ department_id: id, call_type_id: row.call_type_id, rate_per_second: rate }, { transaction, conflictFields: ['department_id', 'call_type_id'] });
+        const label = (r) => (r === null ? `default (${fmt(row.default_rate)})` : `custom ${fmt(r)}`);
+        changes.push(`${row.name} rate ${label(row.custom_rate)} to ${label(rate)}`);
+      }
+    });
+    if (changes.length) await logEvent(id, 'profile', `${changes.join('; ')}. Applies to calls imported from now on`, by(req));
+    res.json(await ratesOf(id));
   } catch (error) {
     sendError(res, error);
   }

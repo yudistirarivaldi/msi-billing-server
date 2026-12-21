@@ -218,7 +218,7 @@
           </section>
 
           <footer class="mt-10 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
-            This document was generated automatically by the billing system on {{ issueDate }}. Charges are calculated from Cisco CUCM CDR records using the call type rates.
+            This document was generated automatically by the billing system on {{ issueDate }}. Charges are calculated from Cisco CUCM CDR records using the call type rates, or the department's custom rates where set.
           </footer>
         </template>
       </div>

@@ -42,7 +42,7 @@
         active-class="active"
       >
         <Receipt class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Invoice Engine</span>
+        <span class="whitespace-nowrap">Invoice</span>
       </router-link>
 
       <router-link 
@@ -59,7 +59,7 @@
         class="nav-link group"
         active-class="active"
       >
-        <LayoutGrid class="w-5 h-5 flex-shrink-0" />
+        <Network class="w-5 h-5 flex-shrink-0" />
         <span class="whitespace-nowrap">Dept Profiles</span>
       </router-link>
 
@@ -81,16 +81,7 @@
         active-class="active"
       >
         <Tags class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Call Types</span>
-      </router-link>
-
-      <router-link 
-        to="/master-departments"
-        class="nav-link group"
-        active-class="active"
-      >
-        <Network class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Departments</span>
+        <span class="whitespace-nowrap">Call Category</span>
       </router-link>
 
       <router-link 
@@ -108,7 +99,7 @@
         active-class="active"
       >
         <Users class="w-5 h-5 flex-shrink-0" /> 
-        <span class="whitespace-nowrap">Users</span>
+        <span class="whitespace-nowrap">Users Profile</span>
       </router-link>
 
       <router-link 
@@ -118,6 +109,15 @@
       >
         <UserCog class="w-5 h-5 flex-shrink-0" /> 
         <span class="whitespace-nowrap">Accounts</span>
+      </router-link>
+
+      <router-link
+        to="/setup"
+        class="nav-link group"
+        active-class="active"
+      >
+        <ListChecks class="w-5 h-5 flex-shrink-0" />
+        <span class="whitespace-nowrap">Setup Checklist</span>
       </router-link>
       </div>
       </div>
@@ -188,7 +188,7 @@
 </template>
 
 <script setup>
-import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, LayoutGrid, FolderInput, UserCog, History, ChevronDown } from 'lucide-vue-next';
+import { LayoutDashboard, Receipt, PieChart, ScrollText, LogOut, Users, Network, Briefcase, Tags, FolderInput, UserCog, History, ChevronDown, ListChecks } from 'lucide-vue-next';
 import { ref, watch } from 'vue';
 import { store } from '../../../store/billingStore';
 import './Sidebar.css';

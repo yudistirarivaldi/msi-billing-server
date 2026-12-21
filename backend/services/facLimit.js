@@ -9,8 +9,12 @@ const log = require('../logger').child({ label: 'FAC' });
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-// Level FAC untuk PIN yang dibatasi. Aturan level (angka berapa boleh apa) ditentukan route pattern di CUCM, bukan di sini.
-const limitLevel = () => {
+// Level FAC untuk PIN yang dibatasi: enforce_level departemen (Dept Profiles), selain itu CUCM_FAC_LIMIT_LEVEL (bawaan 0).
+// Aturan level (angka berapa boleh apa) ditentukan route pattern di CUCM, bukan di sini.
+const departmentLevels = async () => new Map((await db.masterdepartment.findAll({ attributes: ['id', 'enforce_level'], raw: true }))
+  .map(d => [d.id, d.enforce_level]));
+const limitLevel = (departmentLevel = null) => {
+  if (departmentLevel !== null && departmentLevel !== undefined) return departmentLevel;
   const raw = process.env.CUCM_FAC_LIMIT_LEVEL;
   if (raw === undefined || raw === '') return 0;
   const n = Number(raw);
@@ -39,7 +43,10 @@ const setUserLevel = (pin, level) => db.masterusersextension.update({ authorizat
 async function limitOne(pin, facs, level, reason) {
   const fac = facs.get(pin.pin);
   if (!fac) return 'not_found';
-  if (fac.level === null || !(await cucm.setFacLevel(fac, level))) return 'failed';
+  if (fac.level === null) return 'failed';
+  // Pembatasan tidak pernah menaikkan level: PIN yang levelnya sudah di bawah level enforcement tetap di levelnya
+  level = Math.min(level, fac.level);
+  if (!(await cucm.setFacLevel(fac, level))) return 'failed';
   await pin.update({ is_limited: true, original_level: fac.level, limited_level: level, limit_reason: reason });
   await setUserLevel(pin.pin, level);
   return 'limited';
@@ -89,7 +96,7 @@ const problems = (r) => [
 // Semua PIN departemen yang belum dibatasi dan tidak di-Exclude dept: jatah departemen habis berarti tidak ada yang bisa menelepon keluar.
 async function limitDepartment(departmentId, by) {
   requireCucm();
-  const level = limitLevel();
+  const level = limitLevel((await departmentLevels()).get(departmentId));
   const pins = await db.masterdepartmentpin.findAll({
     where: { department_id: departmentId, is_excluded: false, is_limited: false }
   });
@@ -186,10 +193,10 @@ async function limitOverUserQuota() {
   const over = pins.filter(p => (cost.get(p.pin) || 0) >= quotaOf(p));
   if (over.length === 0) return;
 
-  const level = limitLevel();
+  const levels = await departmentLevels();
   const facs = await loadFacs();
   for (const pin of over) {
-    const outcome = await limitOne(pin, facs, level, 'user');
+    const outcome = await limitOne(pin, facs, limitLevel(levels.get(pin.department_id)), 'user');
     const note = outcome === 'limited' ? 'limited' : outcome === 'not_found' ? 'not in CUCM, not limited' : 'CUCM did not accept the change';
     await logEvent(pin.department_id, 'limit', `PIN ${pin.pin} ${note}: monthly user quota ${rupiah(quotaOf(pin))} reached (used ${rupiah(cost.get(pin.pin))})`, null, pin.pin);
   }

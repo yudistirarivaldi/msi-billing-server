@@ -9,6 +9,7 @@
         
         <h2 class="text-2xl font-black text-[#D72821] tracking-tight">{{ title }}</h2>
         <p class="text-sm font-medium text-slate-500 dark:text-slate-400 leading-relaxed">{{ message }}</p>
+        <slot />
       </div>
 
       <div class="p-6 pt-0 flex gap-3 w-full">

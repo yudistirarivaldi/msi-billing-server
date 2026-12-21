@@ -47,16 +47,20 @@ class BillingService {
     }
   }
 
-  // Biaya = durasi (detik) x rate per detik tipe panggilan (hanya dari menu Call Types)
-  static async calculateCost(duration, callType) {
+  // Biaya = durasi (detik) x rate per detik tipe panggilan: rate custom departemen (Dept Profiles) bila ada, selain itu rate menu Call Types
+  static async calculateCost(duration, callType, departmentId = null) {
     try {
       if (duration <= 0) return 0;
 
       // Internal (dan tipe tak dikenal) berbiaya 0: rate Internal di master call type = 0
       const type = await db.mastercalltype.findOne({ where: { name: callType } });
       if (!type) return 0;
+      const custom = departmentId && await db.masterdepartmentcalltype.findOne({
+        where: { department_id: departmentId, call_type_id: type.id }, attributes: ['rate_per_second']
+      });
+      const rate = custom && custom.rate_per_second !== null ? custom.rate_per_second : type.rate_per_second;
 
-      return parseFloat((duration * parseFloat(type.rate_per_second)).toFixed(4));
+      return parseFloat((duration * parseFloat(rate)).toFixed(4));
     } catch (error) {
       log.error(`Error calculating cost: ${error.stack || error}`);
       return 0;
@@ -92,13 +96,13 @@ class BillingService {
     const pin = await this.resolvePin(rowData);
     const user = await this.mapUser(rowData.origDeviceName, pin);
 
-    // Step 2b: Departemen dari PIN (didahulukan) atau dari team user
+    // Step 2b: Departemen dari PIN (didahulukan) atau dari team user. Disimpan di panggilan supaya pindah tim tidak memindahkan riwayat.
     const pinProfile = await this.findPinProfile(pin);
     const pinDepartmentId = pinProfile ? pinProfile.department_id : null;
     const departmentId = pinDepartmentId || (user && user.team ? user.team.department_id : null);
 
     // Step 3: Calculate Cost
-    const cost = await this.calculateCost(duration, callType);
+    const cost = await this.calculateCost(duration, callType, departmentId);
 
     // Step 4: Determine Status
     let status = 'Normal';
@@ -127,7 +131,7 @@ class BillingService {
       destination_number: rowData.finalCalledPartyNumber || '',
       call_type: callType,
       user_id: user ? user.id : null,
-      department_id: pinDepartmentId,
+      department_id: departmentId,
       pin,
       cost: cost,
       cmc_fac_code: rowData.clientMatterCode || rowData.authCodeDescription || null,

@@ -75,7 +75,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import axios from '../../utils/axios';
 
-const areaLabels = { call_type: 'Call Types', user: 'Users', department: 'Departments', team: 'Teams', account: 'Accounts' };
+const areaLabels = { call_type: 'Call Category', user: 'Users Profile', department: 'Departments', team: 'Teams', account: 'Accounts' };
 const filters = [{ value: '', label: 'All' }, ...Object.entries(areaLabels).map(([value, label]) => ({ value, label }))];
 const area = ref('');
 const logs = ref([]);

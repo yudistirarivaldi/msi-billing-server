@@ -24,7 +24,7 @@
     <div class="glass rounded-[3rem] overflow-hidden flex flex-col border border-slate-200 dark:border-white/10">
       <div class="p-8 border-b border-slate-200 dark:border-white/5 flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Users List</h4>
+          <h4 class="text-xl font-black text-[#D72821] tracking-tight">Users Profile List</h4>
         </div>
         <div class="flex items-center gap-4">
         <button v-if="noDepartmentCount" type="button" @click="onlyNoDepartment = !onlyNoDepartment" :aria-pressed="onlyNoDepartment"

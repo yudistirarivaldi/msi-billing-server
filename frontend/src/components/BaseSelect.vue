@@ -12,14 +12,14 @@
 
     <Teleport to="body">
     <div v-if="open" ref="panel"
-         class="fixed z-[60] flex flex-col max-h-72 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl"
+         class="fixed z-[120] flex flex-col max-h-72 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-xl"
          :style="panelStyle">
       <input v-if="searchable" ref="search" v-model="query" type="text" role="combobox" aria-expanded="true" :aria-controls="`${uid}-list`"
              :aria-activedescendant="active >= 0 ? `${uid}-${active}` : undefined" :aria-label="`Search ${ariaLabel || placeholder}`"
              placeholder="Search..." autocomplete="off" @keydown="onKey"
              class="m-1 px-3 py-2 text-xs font-bold rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white outline-none focus:border-[#D72821]/50 focus:ring-2 focus:ring-[#D72821]/10 placeholder:font-normal placeholder:text-slate-400">
       <ul :id="`${uid}-list`" role="listbox" :aria-activedescendant="!searchable && active >= 0 ? `${uid}-${active}` : undefined" class="overflow-auto">
-        <li v-if="shown.length === 0" class="px-3 py-2 text-xs text-slate-500">No match</li>
+        <li v-if="shown.length === 0 && !canCreate" class="px-3 py-2 text-xs text-slate-500">No match</li>
         <li v-for="(o, i) in shown" :key="o.value" :id="`${uid}-${i}`" role="option" :aria-selected="o.value === modelValue"
             @click="choose(o)" @mousemove="active = i"
             class="flex items-center justify-between gap-3 px-3 py-2 text-xs font-bold rounded-lg cursor-pointer"
@@ -29,6 +29,10 @@
             ]">
           <span>{{ o.label }}</span>
           <Check v-if="o.value === modelValue" :size="14" class="shrink-0" />
+        </li>
+        <li v-if="canCreate" :id="`${uid}-${shown.length}`" role="option" aria-selected="false" @click="create" @mousemove="active = shown.length"
+            class="px-3 py-2 text-xs font-bold rounded-lg cursor-pointer text-[#D72821]" :class="active === shown.length ? 'bg-slate-100 dark:bg-white/10' : ''">
+          Create "{{ query.trim() }}"
         </li>
       </ul>
     </div>
@@ -48,9 +52,11 @@ const props = defineProps({
   inline: { type: Boolean, default: false },
   id: { type: String, default: undefined },
   ariaLabel: { type: String, default: undefined },
-  searchable: { type: Boolean, default: false }
+  searchable: { type: Boolean, default: false },
+  // creatable: teks pencarian yang tidak sama dengan label mana pun bisa dipilih sebagai entri baru (event create)
+  creatable: { type: Boolean, default: false }
 });
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'create']);
 
 let counter = 0;
 const uid = `bs-${++counter}-${Math.random().toString(36).slice(2, 7)}`;
@@ -64,6 +70,10 @@ const query = ref('');
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase();
   return q ? props.options.filter(o => String(o.label).toLowerCase().includes(q)) : props.options;
+});
+const canCreate = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return props.creatable && !!q && !props.options.some(o => String(o.label).toLowerCase() === q);
 });
 watch(query, () => { active.value = 0; });
 
@@ -88,6 +98,7 @@ const toggle = () => {
 // Kotak pencarian hilang saat panel tutup, fokus dikembalikan ke tombol supaya navigasi keyboard tidak lepas
 const shut = () => { open.value = false; if (props.searchable) root.value?.querySelector('button')?.focus(); };
 const choose = (o) => { emit('update:modelValue', o.value); shut(); };
+const create = () => { emit('create', query.value.trim()); shut(); };
 
 const onKey = (e) => {
   if (e.key === 'Escape') { shut(); return; }
@@ -95,9 +106,10 @@ const onKey = (e) => {
   if (!['ArrowDown', 'ArrowUp', 'Enter', ...(e.target === search.value ? [] : [' '])].includes(e.key)) return;
   e.preventDefault();
   if (!open.value) { toggle(); return; }
-  if (e.key === 'ArrowDown') active.value = Math.min(shown.value.length - 1, active.value + 1);
+  if (e.key === 'ArrowDown') active.value = Math.min(shown.value.length - (canCreate.value ? 0 : 1), active.value + 1);
   else if (e.key === 'ArrowUp') active.value = Math.max(0, active.value - 1);
   else if (shown.value[active.value]) choose(shown.value[active.value]);
+  else if (canCreate.value && active.value === shown.value.length) create();
 };
 
 const inside = (t) => root.value?.contains(t) || panel.value?.contains(t);
