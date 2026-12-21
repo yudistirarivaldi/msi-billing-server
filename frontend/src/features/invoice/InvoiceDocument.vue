@@ -12,7 +12,7 @@
 
       <div id="invoice-print" class="invoice-paper mx-auto max-w-[210mm] bg-white p-[15mm] text-slate-900 shadow-2xl">
         <div v-if="isLoading" class="py-24 text-center text-sm text-slate-500">Loading invoice...</div>
-        <div v-else-if="error" class="py-24 text-center text-sm text-red-600">{{ error }}</div>
+        <div v-else-if="error" class="py-24 text-center text-sm text-[#D72821]">{{ error }}</div>
         <template v-else-if="doc">
           <header class="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-5">
             <div>
@@ -38,6 +38,8 @@
               </template>
               <template v-else>
                 <template v-if="doc.entity.code"><dt class="text-slate-500">Code</dt><dd>{{ doc.entity.code }}</dd></template>
+                <template v-if="doc.entity.pic_name"><dt class="text-slate-500">PIC</dt><dd>{{ doc.entity.pic_name }}</dd></template>
+                <template v-if="doc.entity.pic_email"><dt class="text-slate-500">PIC email</dt><dd>{{ doc.entity.pic_email }}</dd></template>
                 <template v-if="doc.entity.department"><dt class="text-slate-500">Department</dt><dd>{{ doc.entity.department }}</dd></template>
               </template>
             </dl>
@@ -130,6 +132,7 @@
                   <th class="py-2">Date &amp; Time</th>
                   <th class="py-2">Note</th>
                   <th class="py-2">Given by</th>
+                  <th class="py-2">Valid until</th>
                   <th class="py-2 text-right">Amount</th>
                 </tr>
               </thead>
@@ -138,6 +141,7 @@
                   <td class="py-1.5 tabular-nums">{{ new Date(t.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</td>
                   <td class="py-1.5">{{ t.note || '-' }}</td>
                   <td class="py-1.5 font-bold">{{ t.created_by || '-' }}</td>
+                  <td class="py-1.5 tabular-nums">{{ t.expires_at ? new Date(t.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'End of month' }}<span v-if="t.used_amount !== null" class="block text-[10px] text-slate-500">expired · used {{ rupiah(t.used_amount) }}</span></td>
                   <td class="py-1.5 text-right tabular-nums">{{ rupiah(t.amount) }}</td>
                 </tr>
               </tbody>

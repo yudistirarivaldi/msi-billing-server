@@ -392,10 +392,10 @@ exports.getTopups = async (req, res) => {
     const { start, end } = monthRange(month, year);
     const rows = await db.masterdepartmenttopup.findAll({
       where: { department_id: req.params.id, created_at: { [Op.between]: [start, end] } },
-      attributes: ['id', 'amount', 'note', 'created_by', 'created_at'],
+      attributes: ['id', 'amount', 'note', 'created_by', 'created_at', 'expires_at', 'used_amount'],
       order: [['created_at', 'DESC']]
     });
-    res.json(rows.map(r => ({ ...r.toJSON(), amount: parseFloat(r.amount) })));
+    res.json(rows.map(r => ({ ...r.toJSON(), amount: parseFloat(r.amount), used_amount: r.used_amount === null ? null : parseFloat(r.used_amount) })));
   } catch (error) {
     sendError(res, error);
   }
@@ -408,9 +408,16 @@ exports.createTopup = async (req, res) => {
     const amount = money(req.body.amount, 'Amount');
     if (amount <= 0) throw fail(400, 'Amount must be more than 0');
     const note = String(req.body.note || '').trim().slice(0, 255) || null;
+    // expires_at kosong = sampai akhir bulan. Waktu yang melewati akhir bulan dipotong ke akhir bulan (expires_at kosong).
+    const raw = req.body.expires_at;
+    const until = raw === undefined || raw === null || raw === '' ? null : new Date(raw);
+    const now = new Date();
+    if (until && (Number.isNaN(until.getTime()) || until <= now)) throw fail(400, 'Valid until must be a time after now');
+    const expiresAt = until && until < monthRange(now.getMonth() + 1, now.getFullYear()).end ? until : null;
     if (!(await db.masterdepartment.findByPk(id, { attributes: ['id'] }))) throw fail(404, 'Department not found');
-    await db.masterdepartmenttopup.create({ department_id: id, amount, note, created_by: by(req) });
-    await logEvent(id, 'topup', `Temporary balance ${rupiah(amount)}${note ? ` (${note})` : ''}`, by(req));
+    await db.masterdepartmenttopup.create({ department_id: id, amount, note, created_by: by(req), expires_at: expiresAt });
+    const validity = expiresAt ? `valid until ${expiresAt.toLocaleString('en-GB', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })}` : 'valid until end of month';
+    await logEvent(id, 'topup', `Temporary balance ${rupiah(amount)}${note ? ` (${note})` : ''}, ${validity}`, by(req));
     checkDepartments(id).catch(() => {});
     res.status(201).json({ id, restore: await restoreIfFunded(id, by(req)) });
   } catch (error) {
@@ -447,16 +454,15 @@ exports.getUsage = async (req, res) => {
       LEFT JOIN master_users_extensions u ON u.id = c.user_id
       LEFT JOIN master_teams t ON t.id = u.team_id
       WHERE COALESCE(c.department_id, t.department_id) = :id AND c.normalized_time BETWEEN :start AND :end`;
-    const replacements = { id: req.params.id, start, end };
-    const [byType, daily] = await Promise.all([
-      db.sequelize.query(`SELECT c.call_type, COUNT(*) AS calls, SUM(c.duration) AS duration, SUM(c.cost) AS cost ${base} GROUP BY 1 ORDER BY 4 DESC`, { replacements, type: QueryTypes.SELECT }),
-      db.sequelize.query(`SELECT to_char(c.normalized_time AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS day, COUNT(*) AS calls, SUM(c.duration) AS duration, SUM(c.cost) AS cost ${base} GROUP BY 1 ORDER BY 1`, { replacements, type: QueryTypes.SELECT })
-    ]);
-    const num = (r) => ({ calls: parseInt(r.calls, 10), duration: parseInt(r.duration, 10), cost: parseFloat(r.cost) });
-    res.json({
-      by_type: byType.map(r => ({ call_type: r.call_type, ...num(r) })),
-      daily: daily.map(r => ({ day: r.day, ...num(r) }))
-    });
+    // Semua panggilan bulan itu; grafik dan filter Usage dihitung di browser.
+    // shortcut: satu departemen ~ ratusan-ribuan panggilan/bulan masih ringan; kalau puluhan ribu, pindahkan agregasi ke SQL.
+    const calls = await db.sequelize.query(
+      `SELECT c.id, c.normalized_time, EXTRACT(DAY FROM c.normalized_time AT TIME ZONE 'Asia/Jakarta')::int AS day,
+              c.pin, c.caller_extension, c.destination_number, c.call_type, c.duration, c.cost, c.is_excluded, c.is_user_excluded
+       ${base} ORDER BY c.normalized_time DESC`,
+      { replacements: { id: req.params.id, start, end }, type: QueryTypes.SELECT }
+    );
+    res.json({ calls: calls.map(c => ({ ...c, duration: parseInt(c.duration, 10), cost: parseFloat(c.cost) })) });
   } catch (error) {
     sendError(res, error);
   }

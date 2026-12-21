@@ -29,7 +29,7 @@
         <div class="flex items-center gap-4">
         <button v-if="noDepartmentCount" type="button" @click="onlyNoDepartment = !onlyNoDepartment" :aria-pressed="onlyNoDepartment"
                 class="text-[10px] font-black uppercase tracking-widest whitespace-nowrap hover:underline"
-                :class="onlyNoDepartment ? 'text-[#D72821]' : 'text-amber-600 dark:text-amber-400'">
+                :class="onlyNoDepartment ? 'text-[#D72821]' : 'text-amber-700 dark:text-amber-400'">
           {{ onlyNoDepartment ? 'Show all' : `${noDepartmentCount} without department` }}
         </button>
         <div class="relative w-64">
@@ -67,16 +67,16 @@
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">{{ user.authorization_level ?? '-' }}</td>
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <span v-if="user.department_name">{{ user.department_name }}</span>
-                <span v-else class="text-amber-600 dark:text-amber-400" title="Not in any department: no budget, never limited. Add it in Dept Profiles.">No department</span>
+                <span v-else class="text-amber-700 dark:text-amber-400" title="Not in any department: no budget, never limited. Add it in Dept Profiles.">No department</span>
               </td>
               <td class="p-4 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">Rp {{ parseFloat(user.current_usage || 0).toLocaleString('id-ID') }}</td>
               <td class="p-4 text-center">
                 <input v-if="user.department_pin_id" type="checkbox" :checked="user.is_excluded" @change="toggleExclude(user, 'is_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${user.pin} from the department budget`" class="w-4 h-4 accent-[#D72821]">
-                <span v-else class="text-xs text-slate-400" title="Add this PIN to a department in Dept Profiles first">-</span>
+                <span v-else class="text-xs text-slate-500" title="Add this PIN to a department in Dept Profiles first">-</span>
               </td>
               <td class="p-4 text-center">
                 <input v-if="user.department_pin_id" type="checkbox" :checked="user.is_user_excluded" @change="toggleExclude(user, 'is_user_excluded', $event.target.checked)" :aria-label="`Exclude PIN ${user.pin} from its user quota`" class="w-4 h-4 accent-[#D72821]">
-                <span v-else class="text-xs text-slate-400" title="Add this PIN to a department in Dept Profiles first">-</span>
+                <span v-else class="text-xs text-slate-500" title="Add this PIN to a department in Dept Profiles first">-</span>
               </td>
               <td class="p-4 pr-8 text-right flex justify-end gap-2">
                 <button @click="openModal(user)" class="p-2 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all shadow-sm" title="Edit">

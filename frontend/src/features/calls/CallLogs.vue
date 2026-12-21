@@ -52,7 +52,7 @@
     <!-- Data Table Card -->
     <div class="glass rounded-[3rem] overflow-hidden border border-white/5 shadow-2xl bg-slate-900/[0.02] dark:bg-white/[0.01] flex flex-col">
       <div class="p-8 border-b border-white/5">
-        <h3 class="card-title text-xl font-black text-slate-900 dark:text-white tracking-tight">Call Records</h3>
+        <h3 class="card-title text-xl font-black text-[#D72821] tracking-tight">Call Records</h3>
       </div>
 
       <div class="overflow-x-auto flex-1">

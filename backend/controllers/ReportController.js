@@ -9,6 +9,19 @@ const { Op, fn, col, json, literal, QueryTypes } = require('sequelize');
 // PIN dianggap mendekati kuota user saat pemakaian bulan ini >= 80% kuotanya
 const NEAR_QUOTA = 0.8;
 
+// Rentang harian/mingguan Cost Analytics: startDate & endDate (YYYY-MM-DD, WIB). null = pakai filter bulan.
+const dayRange = (q) => {
+    if (!q.startDate && !q.endDate) return null;
+    const re = /^(\d{4})-(\d{2})-(\d{2})$/;
+    const s = re.exec(q.startDate || ''), e = re.exec(q.endDate || '');
+    const bad = () => Object.assign(new Error('startDate and endDate must be YYYY-MM-DD, start not after end'), { status: 400 });
+    if (!s || !e) throw bad();
+    const startDate = new Date(+s[1], +s[2] - 1, +s[3], 0, 0, 0);
+    const endDate = new Date(+e[1], +e[2] - 1, +e[3], 23, 59, 59);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) throw bad();
+    return { startDate, endDate };
+};
+
 const convertCiscoTimestamp = (epoch) => {
     const parsedEpoch = parseInt(epoch);
 
@@ -115,7 +128,7 @@ class ReportController {
             const report = await usageByCaller(startDate, endDate);
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -128,13 +141,15 @@ class ReportController {
             const eMonth = endMonth || month || sMonth;
             const eYear = endYear || year || sYear;
 
-            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
-            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
+            const days = dayRange(req.query);
+            const startDate = days ? days.startDate : new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = days ? days.endDate : new Date(eYear, eMonth, 0, 23, 59, 59);
 
             // Departemen dari PIN bila ada, kalau tidak dari team pemakai; department_id kosong = tidak terpetakan
             const rows = await usageByDepartment(startDate, endDate);
             const names = new Map((await MasterDepartment.findAll({ attributes: ['id', 'name'] })).map(d => [d.id, d.name]));
-            const budgets = await budgetSummaries(sMonth, sYear, eMonth, eYear);
+            // Budget berlaku per bulan, jadi kolom budget hanya untuk filter bulan
+            const budgets = days ? new Map() : await budgetSummaries(sMonth, sYear, eMonth, eYear);
             const report = rows
                 .map(r => {
                     const b = budgets.get(r.department_id);
@@ -144,7 +159,7 @@ class ReportController {
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -195,7 +210,7 @@ class ReportController {
                 const d = await MasterDepartment.findByPk(id);
                 if (!d) return res.status(404).json({ success: false, message: 'Department not found' });
                 filter = { [Op.or]: [{ department_id: id }, { department_id: null, '$user.team.department_id$': id }] };
-                entity = { name: d.name };
+                entity = { name: d.name, pic_name: d.pic_name || null, pic_email: d.pic_email || null };
             }
 
             const where = { ...filter, normalized_time: { [Op.between]: [startDate, endDate] } };
@@ -250,14 +265,14 @@ class ReportController {
                 // Siapa memberi temporary balance dan kapan: jejak persetujuan di dokumen tagihan
                 topups = (await db.masterdepartmenttopup.findAll({
                     where: { department_id: id, created_at: { [Op.between]: [startDate, endDate] } },
-                    attributes: ['amount', 'note', 'created_by', 'created_at'], order: [['created_at', 'ASC']], raw: true
-                })).map(t => ({ ...t, amount: parseFloat(t.amount) }));
+                    attributes: ['amount', 'note', 'created_by', 'created_at', 'expires_at', 'used_amount'], order: [['created_at', 'ASC']], raw: true
+                })).map(t => ({ ...t, amount: parseFloat(t.amount), used_amount: t.used_amount === null ? null : parseFloat(t.used_amount) }));
             }
 
             res.json({ success: true, data: { type, entity, period: { startDate, endDate }, byType, lines, members, details, totals, budget, topups, quota } });
         } catch (error) {
             log.error(`Error in getInvoiceDetail: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -270,15 +285,109 @@ class ReportController {
             const eMonth = endMonth || month || sMonth;
             const eYear = endYear || year || sYear;
 
-            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
-            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
+            const days = dayRange(req.query);
+            const startDate = days ? days.startDate : new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = days ? days.endDate : new Date(eYear, eMonth, 0, 23, 59, 59);
 
             // Per PIN, jadi PIN yang belum punya user di Master Users tetap masuk
             const data = await usageByCaller(startDate, endDate, { limit: Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100) });
 
             res.json({ success: true, period: { startDate, endDate }, data });
         } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Penyebab biaya: nomor tujuan dengan total biaya terbesar dan panggilan satuan termahal (panggilan gratis tidak dihitung)
+    getCostDrivers = async (req, res) => {
+        try {
+            const { startMonth, startYear, endMonth, endYear, month, year, limit = 10 } = req.query;
+            const sMonth = startMonth || month || (new Date().getMonth() + 1);
+            const sYear = startYear || year || new Date().getFullYear();
+            const eMonth = endMonth || month || sMonth;
+            const eYear = endYear || year || sYear;
+
+            const days = dayRange(req.query);
+            const startDate = days ? days.startDate : new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = days ? days.endDate : new Date(eYear, eMonth, 0, 23, 59, 59);
+            const replacements = { start: startDate, end: endDate, limit: Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50) };
+
+            // Nama pemanggil: user pemilik PIN, kalau tidak ada user dari ekstensi; fallback PIN/ekstensi
+            const caller = `COALESCE(up.name, uc.name, CASE WHEN c.pin IS NOT NULL THEN 'PIN ' || c.pin ELSE 'Ext ' || COALESCE(c.caller_extension, '-') END)`;
+            const joins = `FROM calls_processed c
+                 LEFT JOIN master_users_extensions up ON up.pin = c.pin
+                 LEFT JOIN master_users_extensions uc ON uc.id = c.user_id
+                 LEFT JOIN master_teams t ON t.id = uc.team_id
+                 LEFT JOIN master_departments d ON d.id = COALESCE(c.department_id, t.department_id)
+                 WHERE c.normalized_time BETWEEN :start AND :end AND c.cost > 0`;
+
+            const [destinations, calls] = await Promise.all([
+                sequelize.query(
+                    `SELECT c.destination_number AS destination, MAX(c.call_type) AS call_type,
+                            COUNT(c.id) AS total_calls, SUM(c.duration) AS total_duration, SUM(c.cost) AS total_cost,
+                            array_agg(DISTINCT ${caller}) AS callers
+                     ${joins}
+                     GROUP BY c.destination_number
+                     ORDER BY SUM(c.cost) DESC, c.destination_number
+                     LIMIT :limit`,
+                    { replacements, type: QueryTypes.SELECT }
+                ),
+                sequelize.query(
+                    `SELECT c.id, c.normalized_time, c.destination_number AS destination, c.call_type, c.duration, c.cost,
+                            c.pin, ${caller} AS caller, d.name AS department, c.is_excluded
+                     ${joins}
+                     ORDER BY c.cost DESC, c.id
+                     LIMIT :limit`,
+                    { replacements, type: QueryTypes.SELECT }
+                )
+            ]);
+
+            res.json({ success: true, period: { startDate, endDate }, data: { destinations, calls } });
+        } catch (error) {
+            res.status(error.status || 500).json({ success: false, message: error.message });
+        }
+    }
+
+    // Biaya per waktu (WIB) untuk grafik: per jam bila rentang 1 hari, per hari sampai 62 hari, selebihnya per bulan; dipecah per tipe.
+    // heatmap: biaya per hari-dalam-minggu (1 = Senin) x jam.
+    getCostTimeline = async (req, res) => {
+        try {
+            const { startMonth, startYear, endMonth, endYear, month, year } = req.query;
+            const sMonth = startMonth || month || (new Date().getMonth() + 1);
+            const sYear = startYear || year || new Date().getFullYear();
+            const eMonth = endMonth || month || sMonth;
+            const eYear = endYear || year || sYear;
+
+            const days = dayRange(req.query);
+            const startDate = days ? days.startDate : new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = days ? days.endDate : new Date(eYear, eMonth, 0, 23, 59, 59);
+            const spanDays = (endDate - startDate) / 86400000;
+            const unit = spanDays <= 1 ? 'hour' : spanDays <= 62 ? 'day' : 'month';
+            const replacements = { start: startDate, end: endDate, unit };
+            const wib = `(c.normalized_time AT TIME ZONE 'Asia/Jakarta')`;
+
+            const [series, heatmap] = await Promise.all([
+                sequelize.query(
+                    `SELECT to_char(date_trunc(:unit, ${wib}), 'YYYY-MM-DD"T"HH24:MI') AS bucket, c.call_type,
+                            COUNT(c.id) AS total_calls, SUM(c.cost) AS total_cost
+                     FROM calls_processed c
+                     WHERE c.normalized_time BETWEEN :start AND :end
+                     GROUP BY 1, 2 ORDER BY 1`,
+                    { replacements, type: QueryTypes.SELECT }
+                ),
+                sequelize.query(
+                    `SELECT EXTRACT(ISODOW FROM ${wib})::int AS dow, EXTRACT(HOUR FROM ${wib})::int AS hour,
+                            COUNT(c.id) AS total_calls, SUM(c.cost) AS total_cost
+                     FROM calls_processed c
+                     WHERE c.normalized_time BETWEEN :start AND :end
+                     GROUP BY 1, 2`,
+                    { replacements, type: QueryTypes.SELECT }
+                )
+            ]);
+
+            res.json({ success: true, period: { startDate, endDate }, data: { unit, series, heatmap } });
+        } catch (error) {
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -291,8 +400,11 @@ class ReportController {
 
             let startDate, endDate;
 
-            // Menguji jika klien mengirimkan filter rentang tanggal (range) lengkap
-            if (startMonth && startYear && endMonth && endYear) {
+            const days = dayRange(req.query);
+            if (days) {
+                ({ startDate, endDate } = days);
+            } else if (startMonth && startYear && endMonth && endYear) {
+                // Rentang bulan lengkap
                 // Membuat tanggal mulai (start) dari awal bulan terpilih pukul 00:00:00
                 startDate = new Date(parseInt(startYear), parseInt(startMonth) - 1, 1, 0, 0, 0);
                 // Membuat tanggal akhir (end) sampai akhir bulan terpilih pukul 23:59:59 secara presisi
@@ -371,7 +483,7 @@ class ReportController {
             res.json({ success: true, data: formattedCalls });
         } catch (error) {
             // Menangkap error jika query database gagal
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -406,7 +518,7 @@ class ReportController {
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -419,8 +531,9 @@ class ReportController {
             const eMonth = endMonth || month || sMonth;
             const eYear = endYear || year || sYear;
 
-            const startDate = new Date(sYear, sMonth - 1, 1, 0, 0, 0);
-            const endDate = new Date(eYear, eMonth, 0, 23, 59, 59);
+            const days = dayRange(req.query);
+            const startDate = days ? days.startDate : new Date(sYear, sMonth - 1, 1, 0, 0, 0);
+            const endDate = days ? days.endDate : new Date(eYear, eMonth, 0, 23, 59, 59);
 
             const report = await CallsProcessed.findAll({
                 attributes: [
@@ -438,7 +551,7 @@ class ReportController {
 
             res.json({ success: true, period: { startDate, endDate }, data: report });
         } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -478,7 +591,7 @@ class ReportController {
             });
         } catch (error) {
             log.error(`Error in getDashboardAlerts: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -519,7 +632,7 @@ class ReportController {
             res.json({ success: true, data: rows, total: count, page, limit });
         } catch (error) {
             log.error(`Error in getCallLogs: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -547,7 +660,7 @@ class ReportController {
             res.json({ success: true, data: { folders, logs, lastCall: last.last_call, totalCalls: parseInt(last.total_calls) } });
         } catch (error) {
             log.error(`Error in getImportStatus: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 
@@ -562,7 +675,7 @@ class ReportController {
             res.json({ success: true, data: raw });
         } catch (error) {
             log.error(`Error in getCallLogRaw: ${error.stack || error}`);
-            res.status(500).json({ success: false, message: error.message });
+            res.status(error.status || 500).json({ success: false, message: error.message });
         }
     }
 }

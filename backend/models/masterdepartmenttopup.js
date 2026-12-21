@@ -13,7 +13,10 @@ module.exports = (sequelize, DataTypes) => {
     department_id: { type: DataTypes.UUID, allowNull: false },
     amount: { type: DataTypes.DECIMAL(15, 2), allowNull: false },
     note: { type: DataTypes.STRING(255), allowNull: true },
-    created_by: { type: DataTypes.STRING(100), allowNull: true }
+    created_by: { type: DataTypes.STRING(100), allowNull: true },
+    // Kosong = sampai akhir bulan. used_amount diisi saat expired (sisa hangus).
+    expires_at: { type: DataTypes.DATE, allowNull: true },
+    used_amount: { type: DataTypes.DECIMAL(15, 2), allowNull: true }
   }, {
     sequelize,
     modelName: 'masterdepartmenttopup',

@@ -99,7 +99,7 @@
             <MoneyInput id="ct-rate" v-model="form.rate_per_second" :decimals="4" required class="modal-input w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-[#D72821]/50 focus:ring-4 focus:ring-[#D72821]/10 transition-all" />
             <p class="mt-1.5 text-[11px] text-slate-500">Cost of a call = duration in seconds x this rate. 0 means free. A department can override it in Dept Profiles.</p>
           </div>
-          <label class="modal-label flex items-start gap-3 text-sm text-slate-300 cursor-pointer">
+          <label class="modal-label flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
             <input v-model="form.is_active" type="checkbox" class="mt-0.5 w-4 h-4 accent-[#D72821]">
             <span><span class="font-bold">Active</span><br><span class="text-xs text-slate-500">Inactive types are hidden from Dept Profiles. Existing calls are not affected.</span></span>
           </label>

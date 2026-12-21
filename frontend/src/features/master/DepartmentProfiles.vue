@@ -201,7 +201,7 @@
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-budget">Monthly budget (Rp)</label>
                 <MoneyInput id="f-budget" v-model="form.monthly_budget" required :class="inputClass" />
-                <p v-for="u in (form.id ? detail?.upcoming_budgets || [] : [])" :key="u.period" class="mt-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">Scheduled: {{ rp(u.amount) }} from {{ periodLabel(u.period) }}</p>
+                <p v-for="u in (form.id ? detail?.upcoming_budgets || [] : [])" :key="u.period" class="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-400">Scheduled: {{ rp(u.amount) }} from {{ periodLabel(u.period) }}</p>
               </div>
               <div>
                 <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="f-threshold">Alert threshold (Rp)</label>
@@ -212,7 +212,7 @@
 
           <section v-if="form.id" class="space-y-3 lg:col-span-2">
             <div class="flex items-center justify-between gap-3">
-              <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Temporary balance · {{ monthNames[pickMonth] }} {{ pickYear }}<span class="text-slate-500"> ({{ topups.length }} · {{ rp(topups.reduce((s, t) => s + t.amount, 0)) }}<template v-if="detail && topups.length"> · used {{ rp(detail.topup_used) }} · unused {{ rp(detail.topup_total - detail.topup_used) }} is lost at reset</template>)</span></h3>
+              <h3 class="text-[11px] font-black uppercase tracking-widest text-[#D72821]">Temporary balance · {{ monthNames[pickMonth] }} {{ pickYear }}<span class="text-slate-500"> ({{ topups.length }} · {{ rp(topups.reduce((s, t) => s + t.amount, 0)) }}<template v-if="detail && topups.length"> · used {{ rp(detail.topup_used) }}<template v-if="expiredLost"> · {{ rp(expiredLost) }} lost on expiry</template> · unused {{ rp(detail.topup_total - detail.topup_used) }} is lost at reset</template>)</span></h3>
               <button type="button" @click="openTopup(detail)" :class="actionBtn">Temp. balance</button>
             </div>
             <p v-if="topups.length === 0" class="text-xs text-slate-500">No temporary balance this period.</p>
@@ -221,6 +221,7 @@
                 <span class="font-bold tabular-nums text-slate-800 dark:text-slate-200">{{ rp(t.amount) }}</span>
                 <span class="min-w-0 flex-1 truncate text-slate-500">{{ t.note || '-' }}</span>
                 <span class="whitespace-nowrap text-slate-500">{{ t.created_by || '-' }} · {{ new Date(t.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }}</span>
+                <span class="basis-full text-[11px] font-semibold" :class="topupState(t).active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'">{{ topupState(t).text }}</span>
               </li>
             </ul>
           </section>
@@ -236,7 +237,7 @@
           <section>
             <h3 class="mb-3 text-[11px] font-black uppercase tracking-widest text-[#D72821]"><label for="f-pins">Add PINs</label></h3>
             <PinPicker id="f-pins" v-model="pinsList" :users="allUsers" :exclude="pins.map(p => p.pin)" placeholder="Search a PIN or name, or type PINs / a range like 1010-1050" />
-            <p v-if="pinResult" class="mt-1.5 text-[11px] text-amber-500">{{ pinResult }}</p>
+            <p v-if="pinResult" class="mt-1.5 text-[11px] text-amber-700">{{ pinResult }}</p>
           </section>
 
           <div v-if="form.id" class="rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden">
@@ -300,14 +301,14 @@
                         <span v-if="p.is_limited" class="block px-2 text-[10px] text-slate-500">Given back when unlocked:</span>
                         <BaseSelect inline :modelValue="p.authorization_level" :options="levelOptions(p.authorization_level)" placeholder="-"
                                     @update:modelValue="v => v !== p.authorization_level && (levelChange = { pin: p, level: v })" :aria-label="`Level of PIN ${p.pin}`" />
-                        <RouterLink v-if="levelInfo(p.authorization_level)?.missing" to="/master-call-types" class="block px-2 text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline" title="No call type rule for this level: calls are billed Rp 0">Set rate in Call Types</RouterLink>
+                        <RouterLink v-if="levelInfo(p.authorization_level)?.missing" to="/master-call-types" class="block px-2 text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline" title="No call type rule for this level: calls are billed Rp 0">Set rate in Call Types</RouterLink>
                       </template>
                       <template v-else-if="p.is_limited && p.limited_level !== null">
                         <span class="block text-xs font-bold whitespace-nowrap text-[#D72821]" title="Current level in CUCM while limited">{{ levelInfo(p.limited_level).text }}</span>
                         <span class="block text-[10px] text-slate-500 whitespace-nowrap" title="Level given back when the PIN is unlocked">was {{ levelInfo(p.authorization_level)?.text ?? '-' }}</span>
                       </template>
                       <span v-else-if="levelInfo(p.authorization_level)" class="text-xs font-bold whitespace-nowrap"
-                            :class="levelInfo(p.authorization_level).missing ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'"
+                            :class="levelInfo(p.authorization_level).missing ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'"
                             :title="levelInfo(p.authorization_level).missing ? 'No call type rule for this level in Call Types: calls are billed Rp 0' : 'From CUCM (Sync from CUCM in Users)'">{{ levelInfo(p.authorization_level).text }}</span>
                       <span v-else class="text-xs text-slate-500">-</span>
                     </td>
@@ -318,8 +319,8 @@
                              @change="savePin(p, { user_quota: $event })"
                              class="modal-input w-36 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs font-bold text-white outline-none focus:border-[#D72821]/50 disabled:opacity-50" />
                     </td>
-                    <td class="p-3 text-right text-[11px] text-slate-400 whitespace-nowrap">
-                      <span class="block text-xs font-bold text-slate-300">{{ rp(p.cost) }}</span>
+                    <td class="p-3 text-right text-[11px] text-slate-500 whitespace-nowrap">
+                      <span class="block text-xs font-bold text-slate-700 dark:text-slate-300">{{ rp(p.cost) }}</span>
                       {{ p.calls }} calls · {{ minutes(p.duration) }}
                     </td>
                     <td class="p-3 text-center">
@@ -384,7 +385,7 @@
             <div class="grid grid-cols-2 xl:grid-cols-5 gap-4">
               <div v-for="stat in detailStats" :key="stat.label" class="glass rounded-2xl p-5 border border-slate-200 dark:border-white/10">
                 <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">{{ stat.label }}</p>
-                <p class="mt-1.5 text-lg font-black" :class="stat.warn ? 'text-[#D72821]' : 'text-slate-300'">{{ stat.value }}</p>
+                <p class="mt-1.5 text-lg font-black" :class="stat.warn ? 'text-[#D72821]' : 'text-slate-900 dark:text-white'">{{ stat.value }}</p>
                 <p v-if="stat.note" class="mt-0.5 text-[11px] text-slate-500">{{ stat.note }}</p>
               </div>
             </div>
@@ -399,83 +400,182 @@
               </div>
               <p v-if="detail.topup_total" class="mt-1 text-[11px] text-slate-500">The line marks the end of the monthly budget; after it is temporary balance.</p>
             </div>
-            <div>
-              <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By user <span class="normal-case tracking-normal font-semibold">· click a row to see its calls</span></p>
-              <p v-if="pins.length === 0" class="text-xs text-slate-500">No PINs yet.</p>
-              <div v-else :class="tblWrap">
-                <table class="w-full text-xs">
-                  <thead><tr :class="tblHead">
-                    <th class="px-4 py-2.5">PIN</th><th class="px-4 py-2.5">Owner</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Used</th><th class="px-4 py-2.5 text-right">Quota</th><th class="px-4 py-2.5 text-right">Remaining</th><th class="px-4 py-2.5 w-40">Used of quota</th><th class="px-4 py-2.5">Status</th>
-                  </tr></thead>
-                  <tbody :class="tblBody">
-                    <tr v-for="p in [...pins].sort((a, b) => b.cost - a.cost)" :key="p.id" :class="[tblRow, 'cursor-pointer']" @click="openCalls(p)">
-                      <td class="px-4 py-2.5 font-bold tabular-nums text-[#D72821]"><button type="button" @click.stop="openCalls(p)" class="hover:underline" :title="`Show calls of PIN ${p.pin}`">{{ p.pin }}</button></td>
-                      <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ p.owner_name || p.description || '-' }}</td>
-                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.calls }}</td>
-                      <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(p.cost) }}</td>
-                      <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ p.is_user_excluded ? 'Unlimited' : quotaOf(p) === null ? '-' : rp(quotaOf(p)) }}</td>
-                      <td class="px-4 py-2.5 text-right tabular-nums" :class="userLeft(p) !== null && userLeft(p) <= 0 ? 'font-bold text-[#D72821]' : 'text-slate-400'">{{ userLeft(p) === null ? '-' : rp(Math.max(0, userLeft(p))) }}</td>
-                      <td class="px-4 py-2.5">
-                        <div v-if="userLeft(p) !== null" :class="barTrack" :title="`${share(p.cost, quotaOf(p))} of the user quota`"><div class="h-1.5 rounded-full" :class="userLeft(p) <= 0 ? 'bg-[#D72821]' : p.cost >= quotaOf(p) * 0.8 ? 'bg-amber-500' : 'bg-emerald-500'" :style="{ width: share(Math.min(p.cost, quotaOf(p)), quotaOf(p)) }"></div></div>
-                        <span v-else class="text-[10px] text-slate-500">{{ p.is_user_excluded ? 'Unlimited' : 'No quota' }}</span>
-                      </td>
-                      <td class="px-4 py-2.5 text-[10px] font-black uppercase tracking-wider" :class="p.is_limited ? 'text-[#D72821]' : 'text-slate-500'">{{ userStatus(p) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
             <p v-if="!usage" class="text-xs text-slate-500">Loading...</p>
-            <p v-else-if="usage.by_type.length === 0" class="text-xs text-slate-500">No calls this period.</p>
+            <p v-else-if="usage.calls.length === 0" class="text-xs text-slate-500">No calls this period.</p>
             <template v-else>
-              <div>
-                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">By call type</p>
-                <div :class="tblWrap">
-                  <table class="w-full text-xs">
-                    <thead><tr :class="tblHead">
-                      <th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5 text-right">Calls</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th><th class="px-4 py-2.5 w-1/3">Share</th>
-                    </tr></thead>
-                    <tbody :class="tblBody">
-                      <tr v-for="t in usage.by_type" :key="t.call_type" :class="tblRow">
-                        <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ t.call_type }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ t.calls }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-400">{{ minutes(t.duration) }}</td>
-                        <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(t.cost) }}</td>
-                        <td class="px-4 py-2.5"><div :class="barTrack"><div class="h-1.5 rounded-full bg-[#D72821]/70" :style="{ width: share(t.cost, usageTotal) }"></div></div></td>
-                      </tr>
-                    </tbody>
-                    <tfoot><tr :class="tblFoot">
-                      <td class="px-4 py-2.5">Total</td><td class="px-4 py-2.5 text-right tabular-nums">{{ usage.by_type.reduce((n, t) => n + t.calls, 0) }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ minutes(usage.by_type.reduce((n, t) => n + t.duration, 0)) }}</td><td class="px-4 py-2.5 text-right tabular-nums">{{ rp(usageTotal) }}</td><td></td>
-                    </tr></tfoot>
-                  </table>
+              <!-- Filter berlaku ke semua grafik dan tabel; klik di grafik juga mengisi filter -->
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex flex-wrap gap-2" role="group" aria-label="Filter by call type">
+                    <button v-for="t in [null, ...usageTypes]" :key="t || 'all'" type="button" @click="fType = t" :aria-pressed="fType === t"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
+                            :class="fType === t ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">
+                      <span v-if="t" class="w-2 h-2 rounded-full ring-1 ring-white/70" :style="{ background: typeColor(t) }"></span>{{ t || 'All types' }}
+                    </button>
+                  </div>
+                  <BaseSelect inline searchable v-model="fPin" :options="callerOptions" placeholder="All PINs" aria-label="Filter by PIN" />
+                  <button v-if="fDay" type="button" @click="fDay = null" :aria-label="`Remove day ${fDay} filter`"
+                          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-[#D72821] text-white">
+                    {{ dayLabel(fDay) }} <X class="w-3 h-3" />
+                  </button>
+                  <button v-if="fType || fPin || fDay" type="button" @click="resetUsageFilters" class="ml-1 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">Clear filters</button>
                 </div>
+                <p class="text-[11px] text-slate-500 tabular-nums">
+                  {{ fType || fPin || fDay ? 'Filtered:' : 'All calls:' }} {{ shownCalls.length }} calls · {{ minutes(sumBy(shownCalls, c => c.duration)) }} · {{ rp(sumBy(shownCalls, c => c.cost)) }}.
+                  Click a day, PIN or call type in the charts to filter.
+                </p>
               </div>
-              <div>
-                <p class="mb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-widest">Cost by day</p>
-                <div class="rounded-2xl border border-slate-200 dark:border-white/10 p-5">
-                  <div class="flex gap-3 h-48">
+
+              <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <section class="rounded-2xl border border-slate-200 dark:border-white/10 p-5 min-w-0">
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h4 :class="chartTitle">Budget</h4>
+                    <p class="text-[11px] text-slate-500">{{ burn.note }}</p>
+                  </div>
+                  <!-- Bullet chart: bar = nilai, garis gelap = budget -->
+                  <div class="mt-4 space-y-4" role="img" :aria-label="burn.rows.map(r => `${r.label}: ${r.text}`).join('; ')">
+                    <div v-for="r in burn.rows" :key="r.key">
+                      <div class="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px]">
+                        <span class="font-bold text-slate-700 dark:text-slate-300">{{ r.label }}</span>
+                        <span class="text-slate-500 tabular-nums">{{ r.text }}</span>
+                      </div>
+                      <div class="relative mt-1.5 h-3 rounded-full bg-slate-100 dark:bg-white/5">
+                        <div class="absolute inset-y-0 left-0 rounded-full" :class="r.bar" :style="{ width: pct(r.value, burn.max), minWidth: r.value > 0 ? '4px' : 0 }"></div>
+                        <div v-if="burn.budget" class="absolute -inset-y-1 w-0.5 -translate-x-1/2 bg-slate-800 dark:bg-white" :style="{ left: pct(burn.budget, burn.max) }"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="relative h-4 mt-2">
+                    <span v-for="(t, i) in burn.ticks" :key="t" class="absolute whitespace-nowrap text-[10px] font-semibold text-slate-500 tabular-nums"
+                          :class="i === 0 ? '' : '-translate-x-1/2'" :style="{ left: pct(t, burn.max) }">{{ compactRp(t) }}</span>
+                  </div>
+                  <p v-if="burn.budget" class="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-500"><span class="w-0.5 h-3 bg-slate-800 dark:bg-white"></span>Budget {{ rp(burn.budget) }}</p>
+                </section>
+
+                <section class="rounded-2xl border border-slate-200 dark:border-white/10 p-5 min-w-0">
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h4 :class="chartTitle">Cost by day</h4>
+                    <p class="text-[11px] text-slate-500">Click a day to filter</p>
+                  </div>
+                  <div class="mt-3 flex gap-3 h-44">
                     <div class="relative w-14 shrink-0">
                       <span v-for="t in dayChart.ticks" :key="t" class="absolute right-0 translate-y-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ bottom: `${(t / dayChart.max) * 100}%` }">{{ compactRp(t) }}</span>
                     </div>
-                    <div class="relative flex-1" role="img" :aria-label="`Cost by day, ${monthNames[pickMonth]} ${pickYear}: ${rp(usageTotal)} in total`">
+                    <div class="relative flex-1">
                       <div v-for="t in dayChart.ticks" :key="'g' + t" class="absolute inset-x-0 border-t" :class="t === 0 ? 'border-slate-300 dark:border-white/20' : 'border-slate-100 dark:border-white/5'" :style="{ bottom: `${(t / dayChart.max) * 100}%` }"></div>
                       <div class="absolute inset-0 flex items-end gap-0.5" @mouseleave="hoverDay = null">
-                        <div v-for="d in dayChart.days" :key="d.day" class="flex-1 h-full flex items-end" @mouseenter="hoverDay = d">
-                          <div class="w-full rounded-t transition-colors" :class="hoverDay === d ? 'bg-[#D72821]' : 'bg-[#D72821]/70'" :style="{ height: d.cost > 0 ? `max(2px, ${(d.cost / dayChart.max) * 100}%)` : '0' }"></div>
-                        </div>
+                        <button v-for="d in dayChart.days" :key="d.day" type="button" class="flex-1 h-full flex flex-col justify-end transition-opacity focus-visible:outline-2 focus-visible:outline-[#D72821]"
+                                :class="fDay && fDay !== d.day ? 'opacity-30' : ''" @mouseenter="hoverDay = d" @focus="hoverDay = d" @blur="hoverDay = null"
+                                @click="fDay = fDay === d.day ? null : d.day" :aria-pressed="fDay === d.day" :aria-label="`${dayLabel(d.day)}: ${rp(d.cost)}, ${d.calls} calls`">
+                          <span class="w-full flex flex-col-reverse gap-px rounded-t overflow-hidden" :style="{ height: d.cost > 0 ? `max(2px, ${(d.cost / dayChart.max) * 100}%)` : '0' }">
+                            <span v-for="s in d.segs" :key="s.type" class="block basis-0 min-h-0" :style="{ flexGrow: s.cost, background: typeColor(s.type) }"></span>
+                          </span>
+                        </button>
                       </div>
                       <div v-if="hoverDay" class="absolute top-0 z-10 whitespace-nowrap rounded-xl bg-slate-900 px-3 py-2 text-[11px] text-white shadow-lg tabular-nums pointer-events-none"
                            :class="hoverDay.day > dayChart.days.length / 2 ? '-translate-x-full' : ''" :style="{ left: `${((hoverDay.day - 0.5) / dayChart.days.length) * 100}%` }">
-                        <p class="font-bold">{{ new Date(pickYear, pickMonth, hoverDay.day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }}</p>
+                        <p class="font-bold">{{ dayLabel(hoverDay.day) }}</p>
                         <p>{{ rp(hoverDay.cost) }} · {{ hoverDay.calls }} calls · {{ minutes(hoverDay.duration) }}</p>
+                        <p v-for="s in hoverDay.segs" :key="s.type" class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" :style="{ background: typeColor(s.type) }"></span>{{ s.type }} {{ rp(s.cost) }}</p>
                       </div>
                     </div>
                   </div>
                   <div class="relative h-4 mt-2 ml-[68px]">
-                    <span v-for="d in dayChart.days.filter(d => d.day === 1 || d.day % 5 === 0)" :key="d.day" class="absolute -translate-x-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ left: `${((d.day - 0.5) / dayChart.days.length) * 100}%` }">{{ d.day }}</span>
+                    <span v-for="d in dayTicks" :key="d" class="absolute -translate-x-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ left: `${((d - 0.5) / dayChart.days.length) * 100}%` }">{{ d }}</span>
+                  </div>
+                </section>
+
+                <section class="rounded-2xl border border-slate-200 dark:border-white/10 p-5 min-w-0">
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h4 :class="chartTitle">Cost by PIN</h4>
+                    <p class="text-[11px] text-slate-500">Click a PIN to filter<template v-if="!fType && !fDay"> · black line = user quota</template></p>
+                  </div>
+                  <ul class="mt-3 space-y-1">
+                    <li v-for="r in showAllPins ? pinChart.rows : pinChart.rows.slice(0, 8)" :key="r.key">
+                      <button type="button" @click="fPin = fPin === r.key ? null : r.key" :aria-pressed="fPin === r.key"
+                              class="w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]" :class="fPin && fPin !== r.key ? 'opacity-40' : ''">
+                        <span class="flex justify-between gap-3 text-[11px]">
+                          <span class="min-w-0 truncate font-bold text-slate-700 dark:text-slate-300">{{ r.label }}<span v-if="r.status" class="ml-1.5 text-[9px] font-black uppercase tracking-wider text-[#D72821]">{{ r.status }}</span></span>
+                          <span class="shrink-0 tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(r.cost) }}<span v-if="r.quota !== null" class="font-semibold text-slate-500"> / {{ rp(r.quota) }}</span><span class="font-semibold text-slate-500"> · {{ r.count }} calls</span></span>
+                        </span>
+                        <span class="relative mt-1 block h-2 rounded-full bg-slate-100 dark:bg-white/5">
+                          <span class="flex h-full gap-px rounded-full overflow-hidden" :style="{ width: pct(r.cost, pinChart.max) }">
+                            <span v-for="s in r.segs" :key="s.type" class="block h-full basis-0" :style="{ flexGrow: s.cost, background: typeColor(s.type) }"></span>
+                          </span>
+                          <span v-if="r.quota !== null" class="absolute -top-0.5 -bottom-0.5 w-0.5 rounded bg-slate-800 dark:bg-white" :style="{ left: pct(r.quota, pinChart.max) }" :title="`User quota ${rp(r.quota)}`"></span>
+                        </span>
+                      </button>
+                    </li>
+                  </ul>
+                  <button v-if="pinChart.rows.length > 8" type="button" @click="showAllPins = !showAllPins" class="mt-2 px-2 text-[10px] font-black uppercase tracking-widest text-[#D72821] hover:underline">
+                    {{ showAllPins ? 'Show top 8' : `Show all ${pinChart.rows.length} PINs` }}
+                  </button>
+                </section>
+
+                <section class="rounded-2xl border border-slate-200 dark:border-white/10 p-5 min-w-0">
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h4 :class="chartTitle">Cost by call type</h4>
+                    <p class="text-[11px] text-slate-500">Click a type to filter</p>
+                  </div>
+                  <ul class="mt-3 space-y-1">
+                    <li v-for="t in typeChart.rows" :key="t.type">
+                      <button type="button" @click="fType = fType === t.type ? null : t.type" :aria-pressed="fType === t.type"
+                              class="w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]" :class="fType && fType !== t.type ? 'opacity-40' : ''">
+                        <span class="flex justify-between gap-3 text-[11px]">
+                          <span class="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300"><span class="w-2.5 h-2.5 rounded-full" :style="{ background: typeColor(t.type) }"></span>{{ t.type }}</span>
+                          <span class="tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(t.cost) }}<span class="font-semibold text-slate-500"> · {{ t.calls }} calls · {{ minutes(t.duration) }} · {{ share(t.cost, typeChart.total) }}</span></span>
+                        </span>
+                        <span class="mt-1 block h-2 rounded-full bg-slate-100 dark:bg-white/5"><span class="block h-full rounded-full" :style="{ width: pct(t.cost, typeChart.max), background: typeColor(t.type) }"></span></span>
+                      </button>
+                    </li>
+                  </ul>
+                  <p class="mt-2 px-2 flex justify-between text-[11px] font-black text-slate-700 dark:text-slate-300 tabular-nums">
+                    <span>Total</span><span>{{ rp(typeChart.total) }} · {{ sumBy(typeChart.rows, t => t.calls) }} calls</span>
+                  </p>
+                </section>
+              </div>
+
+              <section class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h4 :class="chartTitle">Call details <span class="normal-case tracking-normal font-semibold">· {{ tableCalls.length }} calls · {{ rp(sumBy(tableCalls, c => c.cost)) }}</span></h4>
+                  <input v-model="callQuery" type="search" placeholder="Search destination, PIN or owner" aria-label="Search calls"
+                         class="modal-input w-64 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-[#D72821]/50">
+                </div>
+                <p v-if="tableCalls.length === 0" class="text-xs text-slate-500">No calls match the filters.</p>
+                <div v-else :class="tblWrap">
+                  <table class="w-full min-w-[44rem] text-xs">
+                    <thead><tr :class="tblHead">
+                      <th class="px-4 py-2.5 w-10">#</th><th class="px-4 py-2.5">Time (WIB)</th><th class="px-4 py-2.5">PIN · Owner</th><th class="px-4 py-2.5">Destination</th><th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5 text-right">Duration</th><th class="px-4 py-2.5 text-right">Cost</th>
+                    </tr></thead>
+                    <tbody :class="tblBody">
+                      <tr v-for="(c, i) in pagedCalls" :key="c.id" :class="tblRow">
+                        <td class="px-4 py-2.5 tabular-nums text-slate-500">{{ (callPage - 1) * CALLS_PER_PAGE + i + 1 }}</td>
+                        <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-400">{{ callTime(c.normalized_time) }}</td>
+                        <td class="px-4 py-2.5 font-bold text-slate-700 dark:text-slate-300">{{ callerLabel(c) }}</td>
+                        <td class="px-4 py-2.5 font-mono text-slate-700 dark:text-slate-300">{{ c.destination_number || '-' }}</td>
+                        <td class="px-4 py-2.5 whitespace-nowrap">
+                          <span class="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-300"><span class="w-2 h-2 rounded-full" :style="{ background: typeColor(typeOf(c)) }"></span>{{ typeOf(c) }}</span>
+                          <span v-if="c.is_excluded || c.is_user_excluded" class="block text-[9px] font-bold uppercase text-slate-500" title="Exclude status of the PIN when this call was imported">{{ c.is_excluded && c.is_user_excluded ? 'Exclude' : c.is_excluded ? 'Excl. dept' : 'Excl. user' }}</span>
+                        </td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-slate-500">{{ minutes(c.duration) }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums font-bold text-slate-700 dark:text-slate-300">{{ rp(c.cost) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div v-if="tableCalls.length" class="flex flex-wrap items-center justify-between gap-3">
+                  <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Page {{ callPage }} of {{ callPages }} · {{ tableCalls.length }} calls</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" @click="callPage--" :disabled="callPage === 1" aria-label="Previous calls page"
+                            class="p-2 rounded-lg bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all"><ChevronLeft class="w-4 h-4" /></button>
+                    <button v-for="n in callPageList" :key="n" type="button" @click="callPage = n" :aria-current="callPage === n ? 'page' : undefined"
+                            class="w-8 h-8 rounded-lg text-xs font-black transition-all"
+                            :class="callPage === n ? 'bg-[#D72821] text-white' : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-400'">{{ n }}</button>
+                    <button type="button" @click="callPage++" :disabled="callPage >= callPages" aria-label="Next calls page"
+                            class="p-2 rounded-lg bg-[#D72821] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#b01e18] transition-all"><ChevronRight class="w-4 h-4" /></button>
                   </div>
                 </div>
-              </div>
+              </section>
             </template>
           </div>
 
@@ -544,7 +644,7 @@
           <button @click="topup = null" class="p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 transition-all" aria-label="Close"><X class="w-4 h-4" /></button>
         </div>
         <form @submit.prevent="saveTopup" class="p-6 space-y-5">
-          <p class="text-[11px] text-slate-500">Advance for this month only. The invoice still counts real usage; whatever is unused disappears at the monthly reset, but the record stays in Event Logs. Limited PINs are restored when the remaining budget becomes positive.</p>
+          <p class="text-[11px] text-slate-500">Advance for this month only. The invoice still counts real usage; whatever is unused when it ends is lost, but the record stays in Event Logs. Limited PINs are restored when the remaining budget becomes positive, and limited again if the budget runs out after it ends.</p>
           <div>
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-amount">Amount (Rp)</label>
             <MoneyInput id="t-amount" v-model="topup.amount" required :class="inputClass" />
@@ -553,6 +653,16 @@
             <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5" for="t-note">Note (optional)</label>
             <input id="t-note" v-model="topup.note" type="text" maxlength="255" :class="inputClass">
           </div>
+          <fieldset>
+            <legend class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Valid until</legend>
+            <div class="flex flex-wrap items-center gap-2">
+              <button v-for="o in validityOptions" :key="o.label" type="button" @click="pickValidity(o)" :aria-pressed="topup.preset === o.label"
+                      class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
+                      :class="topup.preset === o.label ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">{{ o.label }}</button>
+            </div>
+            <input v-model="topup.until" @input="topup.preset = null" type="datetime-local" :min="localInput(new Date())" :max="localInput(monthEnd())" aria-label="Valid until, date and time" :class="[inputClass, 'mt-2']">
+            <p class="mt-1.5 text-[11px]" :class="topupEnds(topup.until).bad ? 'font-bold text-[#D72821]' : 'text-slate-500'">{{ topupEnds(topup.until).text }}</p>
+          </fieldset>
           <div class="pt-2 flex justify-end gap-3">
             <button type="button" @click="topup = null" class="px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-all">Cancel</button>
             <button type="submit" :disabled="isActing" class="bg-[#D72821] hover:bg-[#b01e18] disabled:opacity-50 text-white px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md shadow-[#D72821]/20">Save</button>
@@ -592,6 +702,7 @@ import PinPicker from '../../components/PinPicker.vue';
 import MoneyInput from '../../components/MoneyInput.vue';
 import CallsModal from '../../components/CallsModal.vue';
 import BaseSelect from '../../components/BaseSelect.vue';
+import { typeColor, TYPE_ORDER } from '../../utils/callTypeColors';
 import { store } from '../../store/billingStore';
 
 const apiBase = '/master/department-profiles';
@@ -724,22 +835,129 @@ const barTrack = 'h-1.5 rounded-full bg-slate-100 dark:bg-white/5';
 const usage = ref(null);
 const events = ref(null);
 watch([eventFilter, eventQuery, events], () => { eventPage.value = 1; });
-const usageTotal = computed(() => usage.value ? usage.value.by_type.reduce((s, t) => s + t.cost, 0) : 0);
-// Biaya per tanggal bulan terpilih (hari tanpa panggilan = 0); sumbu Y dibulatkan 1/2/2.5/5 x 10^n
+// Sumbu Y dibulatkan 1/2/2.5/5 x 10^n
 const compactRp = (n) => `Rp ${new Intl.NumberFormat('en', { notation: 'compact' }).format(n)}`;
 const niceStep = (v) => {
   if (v <= 0) return 1000;
   const p = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= v);
 };
+const axis = (top) => { const step = niceStep(top / 4); return { max: step * 4, ticks: [0, step, step * 2, step * 3, step * 4] }; };
+// Usage: semua panggilan bulan itu dari API, difilter di browser. Tiap grafik mengabaikan filter dimensinya sendiri
+// (grafik PIN tidak tersaring PIN, dst.) supaya pilihan lain tetap terlihat dan bisa diklik.
+const fType = ref(null);
+const fPin = ref(null);
+const fDay = ref(null);
+const callQuery = ref('');
+const callPage = ref(1);
+const CALLS_PER_PAGE = 15;
+const showAllPins = ref(false);
+const resetUsageFilters = () => { fType.value = null; fPin.value = null; fDay.value = null; callQuery.value = ''; };
+const chartTitle = 'text-[10px] font-black text-slate-500 uppercase tracking-widest';
+const typeOf = (c) => c.call_type || 'Unclassified';
+const rankType = (n) => (TYPE_ORDER.includes(n) ? TYPE_ORDER.indexOf(n) : TYPE_ORDER.length);
+const byTypeOrder = (a, b) => rankType(a) - rankType(b) || a.localeCompare(b);
+const callerKey = (c) => (c.pin ? `pin:${c.pin}` : `ext:${c.caller_extension || '-'}`);
+const pinByNumber = computed(() => new Map(pins.value.map(p => [p.pin, p])));
+const callerLabel = (c) => {
+  if (!c.pin) return `Ext ${c.caller_extension || '-'}`;
+  const p = pinByNumber.value.get(c.pin);
+  const name = p && (p.owner_name || p.description);
+  return name ? `${c.pin} · ${name}` : c.pin;
+};
+const sumBy = (rows, f) => rows.reduce((s, c) => s + f(c), 0);
+const pct = (n, total) => `${total > 0 ? (n / total) * 100 : 0}%`;
+const usageCalls = computed(() => usage.value?.calls || []);
+const usageTypes = computed(() => [...new Set(usageCalls.value.map(typeOf))].sort(byTypeOrder));
+const callerOptions = computed(() => {
+  const m = new Map(usageCalls.value.map(c => [callerKey(c), callerLabel(c)]));
+  return [{ value: null, label: 'All PINs' }, ...[...m].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }))];
+});
+const usageMatch = (skip) => usageCalls.value.filter(c =>
+  (skip === 'type' || !fType.value || typeOf(c) === fType.value) &&
+  (skip === 'pin' || !fPin.value || callerKey(c) === fPin.value) &&
+  (skip === 'day' || !fDay.value || c.day === fDay.value));
+const shownCalls = computed(() => usageMatch());
+// Biaya per tipe, urutan tipe tetap (warna ikut tipe)
+const typeSegs = (rows) => {
+  const m = new Map();
+  for (const c of rows) m.set(typeOf(c), (m.get(typeOf(c)) || 0) + c.cost);
+  return [...m].sort((a, b) => byTypeOrder(a[0], b[0])).map(([type, cost]) => ({ type, cost }));
+};
+const daysInMonth = computed(() => new Date(pickYear.value, pickMonth.value + 1, 0).getDate());
+const dayTicks = computed(() => Array.from({ length: daysInMonth.value }, (_, i) => i + 1).filter(d => d === 1 || d % 5 === 0));
+const dayLabel = (d) => new Date(pickYear.value, pickMonth.value, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const callTime = (iso) => `${new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short' })}, ${new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 const hoverDay = ref(null);
 const dayChart = computed(() => {
-  const byDay = new Map((usage.value?.daily || []).map(d => [parseInt(String(d.day).slice(8, 10), 10), d]));
-  const n = new Date(pickYear.value, pickMonth.value + 1, 0).getDate();
-  const days = Array.from({ length: n }, (_, i) => ({ cost: 0, calls: 0, duration: 0, ...byDay.get(i + 1), day: i + 1 }));
-  const step = niceStep(Math.max(0, ...days.map(d => d.cost)) / 4);
-  return { days, max: step * 4, ticks: [0, step, step * 2, step * 3, step * 4] };
+  const buckets = Array.from({ length: daysInMonth.value }, () => []);
+  for (const c of usageMatch('day')) buckets[c.day - 1]?.push(c);
+  const days = buckets.map((rows, i) => ({ day: i + 1, cost: sumBy(rows, c => c.cost), calls: rows.length, duration: sumBy(rows, c => c.duration), segs: typeSegs(rows) }));
+  return { days, ...axis(Math.max(0, ...days.map(d => d.cost))) };
 });
+// Bullet chart budget: terpakai (tanpa Excl. dept), proyeksi akhir bulan dengan laju sekarang, dan biaya Excl. dept yang tidak dihitung
+const burn = computed(() => {
+  const budget = detail.value && detail.value.budget > 0 ? detail.value.budget : 0;
+  const rows = usageMatch('day');
+  const used = sumBy(rows.filter(c => !c.is_excluded), c => c.cost);
+  const excl = sumBy(rows.filter(c => c.is_excluded), c => c.cost);
+  const today = new Date();
+  const isNow = pickYear.value === today.getFullYear() && pickMonth.value === today.getMonth();
+  const pace = isNow ? Math.round((used / today.getDate()) * daysInMonth.value) : null;
+  const ofBudget = (v) => (budget ? ` · ${Math.round((v / budget) * 100)}% of budget` : '');
+  const list = [{ key: 'used', label: 'Used to date', value: used, text: rp(used) + ofBudget(used), bar: 'bg-[#D72821]' }];
+  if (pace !== null) {
+    const verdict = !budget ? '' : pace > budget ? ` · over budget by ${rp(pace - budget)}` : ' · within budget';
+    list.push({ key: 'pace', label: `At this pace by ${dayLabel(daysInMonth.value)}`, value: pace, text: rp(pace) + verdict, bar: 'bg-[#D72821]/35' });
+  }
+  if (excl) list.push({ key: 'excl', label: 'Not counted · Excl. dept PINs', value: excl, text: rp(excl), bar: 'bg-slate-400' });
+  // Skala berhenti sedikit di atas nilai terbesar (bukan dibulatkan ke tick berikutnya) supaya bar tidak terlalu pendek
+  const max = Math.max(budget, ...list.map(r => r.value)) * 1.05 || 1000;
+  const step = niceStep(max / 4);
+  const ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step);
+  let note = budget ? `Budget ${rp(budget)}` : 'No budget set';
+  if (fType.value || fPin.value) note += ' · filtered';
+  return { budget, max, ticks, rows: list, note };
+});
+const pinChart = computed(() => {
+  const groups = new Map();
+  for (const c of usageMatch('pin')) {
+    const k = callerKey(c);
+    if (!groups.has(k)) groups.set(k, { key: k, label: callerLabel(c), pin: c.pin, calls: [] });
+    groups.get(k).calls.push(c);
+  }
+  // Kuota user berlaku untuk total sebulan, jadi garisnya hanya saat tidak difilter tipe/hari
+  const quotaShown = !fType.value && !fDay.value;
+  const rows = [...groups.values()].map(g => {
+    const p = g.pin ? pinByNumber.value.get(g.pin) : null;
+    const quota = quotaShown && p && !p.is_user_excluded && quotaOf(p) !== null ? Number(quotaOf(p)) : null;
+    const status = p && (p.is_limited || (userLeft(p) !== null && userLeft(p) <= 0)) ? userStatus(p) : '';
+    return { key: g.key, label: g.label, cost: sumBy(g.calls, c => c.cost), count: g.calls.length, segs: typeSegs(g.calls), quota, status };
+  }).sort((a, b) => b.cost - a.cost);
+  return { rows, max: Math.max(1, ...rows.map(r => Math.max(r.cost, r.quota || 0))) };
+});
+const typeChart = computed(() => {
+  const m = new Map();
+  for (const c of usageMatch('type')) {
+    const t = m.get(typeOf(c)) || { type: typeOf(c), cost: 0, calls: 0, duration: 0 };
+    t.cost += c.cost; t.calls += 1; t.duration += c.duration;
+    m.set(t.type, t);
+  }
+  const rows = [...m.values()].sort((a, b) => b.cost - a.cost);
+  return { rows, total: sumBy(rows, t => t.cost), max: Math.max(1, ...rows.map(t => t.cost)) };
+});
+const tableCalls = computed(() => {
+  const q = callQuery.value.trim().toLowerCase();
+  if (!q) return shownCalls.value;
+  return shownCalls.value.filter(c => [c.destination_number, c.caller_extension, callerLabel(c), typeOf(c)].some(v => (v || '').toLowerCase().includes(q)));
+});
+const callPages = computed(() => Math.ceil(tableCalls.value.length / CALLS_PER_PAGE) || 1);
+const pagedCalls = computed(() => tableCalls.value.slice((callPage.value - 1) * CALLS_PER_PAGE, callPage.value * CALLS_PER_PAGE));
+const callPageList = computed(() => {
+  const start = Math.max(1, Math.min(callPage.value - 2, callPages.value - 4));
+  return Array.from({ length: Math.min(5, callPages.value) }, (_, i) => start + i);
+});
+watch([fType, fPin, fDay, callQuery, usage], () => { callPage.value = 1; });
 // Daftar panggilan satu PIN (modal) untuk bulan terpilih
 const callsOf = ref(null);
 const openCalls = (p) => { callsOf.value = { key: `pin:${p.pin}`, pin: p.pin, name: p.owner_name || p.description, department: form.value.name }; };
@@ -782,6 +1000,8 @@ const openModal = async (dept = null) => {
   pins.value = [];
   topups.value = [];
   usage.value = null;
+  resetUsageFilters();
+  showAllPins.value = false;
   events.value = null;
   eventFilter.value = '';
   eventQuery.value = '';
@@ -938,12 +1158,38 @@ const removePin = async (pin) => {
 const actionBtn = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all';
 const isActing = ref(false);
 const topup = ref(null);
-const openTopup = (dept) => { topup.value = { dept, amount: null, note: '' }; };
+const openTopup = (dept) => { topup.value = { dept, amount: null, note: '', until: '', preset: 'End of month' }; };
+// Masa berlaku Temporary balance: until kosong = sampai akhir bulan; lewat akhir bulan dipotong server ke akhir bulan.
+// Tombol cepat mengisi tanggal-jam, yang masih bisa diubah.
+const validityOptions = [{ label: 'End of month', days: null }, { label: '1 day', days: 1 }, { label: '3 days', days: 3 }, { label: '7 days', days: 7 }];
+const dateTime = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const monthEnd = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + 1, 0, 23, 59); };
+const pad = (n) => String(n).padStart(2, '0');
+// Format <input type="datetime-local">: waktu lokal browser, YYYY-MM-DDTHH:mm
+const localInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const pickValidity = (o) => {
+  topup.value.preset = o.label;
+  topup.value.until = o.days ? localInput(new Date(Date.now() + o.days * 86400000)) : '';
+};
+const topupEnds = (until) => {
+  if (!until) return { text: `Ends at the end of this month (${dateTime(monthEnd())}).` };
+  const d = new Date(until);
+  if (Number.isNaN(d.getTime()) || d <= new Date()) return { bad: true, text: 'Pick a time after now.' };
+  if (d >= monthEnd()) return { text: `After this month: it ends at the end of this month (${dateTime(monthEnd())}).` };
+  return { text: `Ends ${dateTime(d)}; the unused part is lost then.` };
+};
+const expiredLost = computed(() => topups.value.reduce((s, t) => s + (t.used_amount === null ? 0 : t.amount - t.used_amount), 0));
+const topupState = (t) => {
+  if (t.used_amount !== null) return { text: `Expired ${dateTime(t.expires_at)} · used ${rp(t.used_amount)} · unused ${rp(t.amount - t.used_amount)} lost` };
+  if (!t.expires_at) return { active: true, text: 'Valid until end of month' };
+  return new Date(t.expires_at) > new Date() ? { active: true, text: `Valid until ${dateTime(t.expires_at)}` } : { text: `Ended ${dateTime(t.expires_at)} · settling` };
+};
 const saveTopup = async () => {
-  const { dept, amount, note } = topup.value;
+  const { dept, amount, note, until } = topup.value;
+  if (topupEnds(until).bad) return showNotification('Pick a valid until time after now.', 'error');
   isActing.value = true;
   try {
-    const { restore } = (await axios.post(`${apiBase}/${dept.id}/topups`, { amount, note })).data;
+    const { restore } = (await axios.post(`${apiBase}/${dept.id}/topups`, { amount, note, expires_at: until ? new Date(until).toISOString() : null })).data;
     const restoreNote = restore?.error ? ` PINs were not restored: ${restore.error}.` : restore ? ` ${restore.restored} limited PIN restored.${restore.held ? ` ${restore.held} still limited (user quota used up).` : ''}` : '';
     showNotification(`Temporary balance of ${rp(amount)} saved for ${dept.name}.${restoreNote}`, restore?.error ? 'error' : 'success');
     topup.value = null;

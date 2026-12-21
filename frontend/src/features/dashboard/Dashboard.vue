@@ -128,7 +128,7 @@
         </div>
         <div class="flex-1 min-h-[260px] flex gap-3">
           <div class="relative w-14 shrink-0">
-            <span v-for="t in trend.ticks" :key="t" class="absolute right-0 translate-y-1/2 text-[10px] font-semibold text-slate-400 tabular-nums" :style="{ bottom: `${(t / trend.max) * 100}%` }">{{ compactRp(t) }}</span>
+            <span v-for="t in trend.ticks" :key="t" class="absolute right-0 translate-y-1/2 text-[10px] font-semibold text-slate-500 tabular-nums" :style="{ bottom: `${(t / trend.max) * 100}%` }">{{ compactRp(t) }}</span>
           </div>
           <div class="relative flex-1 cursor-crosshair" role="img" :aria-label="`Cost ${trend.label}: ${rp(trend.total)}`"
             @mousemove="onTrendMove" @mouseleave="hoverIdx = null">
@@ -192,7 +192,7 @@
           <li v-for="(caller, i) in topCallers" :key="caller.key || i">
             <button type="button" @click="openSpenderModal(caller)"
               class="group w-full flex items-center gap-4 rounded-2xl px-3 py-2.5 text-left text-xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D72821]/40">
-              <span class="w-6 shrink-0 text-center font-black tabular-nums" :class="i < 3 ? 'text-[#D72821]' : 'text-slate-400'">{{ i + 1 }}</span>
+              <span class="w-6 shrink-0 text-center font-black tabular-nums" :class="i < 3 ? 'text-[#D72821]' : 'text-slate-500'">{{ i + 1 }}</span>
               <span class="min-w-0 flex-1">
                 <span class="flex justify-between gap-3">
                   <span class="font-bold text-slate-800 truncate">{{ spenderName(caller) }}<span class="font-semibold text-slate-500"> · {{ caller.department || 'No department' }}</span></span>
@@ -203,7 +203,7 @@
                 </span>
                 <span class="mt-1 block text-slate-500 tabular-nums">{{ parseInt(caller.total_calls, 10).toLocaleString() }} calls<template v-if="totals.all_cost"> · {{ Math.round((parseFloat(caller.total_cost) / totals.all_cost) * 100) }}% of this month's cost</template></span>
               </span>
-              <ChevronRight class="w-4 h-4 shrink-0 text-slate-400 transition-colors group-hover:text-[#D72821]" />
+              <ChevronRight class="w-4 h-4 shrink-0 text-slate-500 transition-colors group-hover:text-[#D72821]" />
             </button>
           </li>
         </ul>
@@ -240,6 +240,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { AlertTriangle, CheckCircle2, ChevronRight, Database, Lock, Wallet } from 'lucide-vue-next';
+import { TYPE_COLORS, TYPE_ORDER } from '../../utils/callTypeColors';
 import axios from '../../utils/axios';
 import CallsModal from '../../components/CallsModal.vue';
 import { store } from '../../store/billingStore';
@@ -363,8 +364,6 @@ const onTrendMove = (e) => {
 };
 
 // Warna tetap per jenis panggilan (urutan ini juga urutan irisan) supaya warna tidak berubah saat datanya berubah
-const TYPE_COLORS = { SLI: '#D72821', 'Mobile Phone': '#257de0', SLJJ: '#f2a600', Local: '#00b894', Internal: '#6a4ce2' };
-const TYPE_ORDER = Object.keys(TYPE_COLORS);
 const activeType = ref(null);
 const callTypes = computed(() => {
   const rows = callTypeRows.value.map(r => ({ name: r.call_type || 'Unclassified', cost: Math.round(parseFloat(r.total_cost) || 0), calls: parseInt(r.total_calls, 10) || 0 }));

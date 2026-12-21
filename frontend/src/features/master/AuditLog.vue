@@ -16,7 +16,7 @@
 
     <div class="glass rounded-[3rem] overflow-hidden border border-white/5 shadow-2xl bg-slate-900/[0.02] dark:bg-white/[0.01] flex flex-col">
       <div class="p-8 border-b border-white/5">
-        <h3 class="card-title text-xl font-black text-slate-900 dark:text-white tracking-tight">{{ area ? `${areaLabels[area]} changes` : 'All changes' }}</h3>
+        <h3 class="card-title text-xl font-black text-[#D72821] tracking-tight">{{ area ? `${areaLabels[area]} changes` : 'All changes' }}</h3>
         <p class="mt-1 text-[11px] text-slate-500">Rates, users, departments, teams and login accounts. Budget, user quota, Exclude and temporary balance changes are in each department's Event Logs (Dept Profiles). Latest 1,000 changes.</p>
       </div>
       <div class="overflow-x-auto flex-1">

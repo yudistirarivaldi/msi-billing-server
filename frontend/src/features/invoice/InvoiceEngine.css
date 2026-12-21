@@ -2,7 +2,6 @@ html:not(.dark) .card-value-sub {
     color: #475569;
 }
 
-html:not(.dark) .card-title,
 html:not(.dark) .card-value {
     color: #0f172a !important;
 }

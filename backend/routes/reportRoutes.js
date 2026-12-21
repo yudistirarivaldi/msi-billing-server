@@ -9,6 +9,8 @@ router.get('/invoice-detail', ReportController.getInvoiceDetail);
 
 // Route untuk Dashboard & Utilization
 router.get('/top-callers', ReportController.getTopCallers);
+router.get('/cost-drivers', ReportController.getCostDrivers);
+router.get('/cost-timeline', ReportController.getCostTimeline);
 router.get('/utilization', ReportController.getUtilization);
 router.get('/summary', ReportController.getSummary);
 router.get('/dashboard-alerts', ReportController.getDashboardAlerts);

@@ -26,8 +26,9 @@ const usageByDepartment = (start, end, { budget = false } = {}) => db.sequelize.
 );
 
 // Top up jatah dalam rentang waktu: Map department_id -> { total, count }. Top up hanya menambah jatah bulan terjadinya.
+// Top up yang sudah expired hanya dihitung bagian yang terpakai (used_amount); sisanya hangus.
 const topupsByDepartment = async (start, end) => new Map((await db.sequelize.query(
-  `SELECT department_id, SUM(amount) AS total, COUNT(*) AS n FROM master_department_topups
+  `SELECT department_id, SUM(COALESCE(used_amount, amount)) AS total, COUNT(*) AS n FROM master_department_topups
    WHERE created_at BETWEEN :start AND :end GROUP BY 1`,
   { replacements: { start, end }, type: QueryTypes.SELECT }
 )).map(r => [r.department_id, { total: parseFloat(r.total), count: parseInt(r.n, 10) }]));

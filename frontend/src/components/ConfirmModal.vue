@@ -7,7 +7,7 @@
           <AlertTriangle class="w-8 h-8 text-[#D72821] animate-pulse" />
         </div>
         
-        <h2 class="text-2xl font-black text-slate-800 dark:text-white tracking-tight">{{ title }}</h2>
+        <h2 class="text-2xl font-black text-[#D72821] tracking-tight">{{ title }}</h2>
         <p class="text-sm font-medium text-slate-500 dark:text-slate-400 leading-relaxed">{{ message }}</p>
       </div>
 

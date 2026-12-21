@@ -177,7 +177,7 @@
 
         <button 
           @click="store.requestLogout()" 
-          class="p-2 rounded-xl hover:bg-rose-500/10 text-slate-500 hover:text-rose-500 transition-all flex-shrink-0"
+          class="p-2 rounded-xl hover:bg-[#D72821]/10 text-slate-500 hover:text-[#D72821] transition-all flex-shrink-0"
           title="Sign Out"
         >
           <LogOut class="w-5 h-5" />
