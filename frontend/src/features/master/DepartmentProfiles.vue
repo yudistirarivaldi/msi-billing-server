@@ -655,12 +655,10 @@
           </div>
           <fieldset>
             <legend class="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5">Valid until</legend>
-            <div class="flex flex-wrap items-center gap-2">
-              <button v-for="o in validityOptions" :key="o.label" type="button" @click="pickValidity(o)" :aria-pressed="topup.preset === o.label"
-                      class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
-                      :class="topup.preset === o.label ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">{{ o.label }}</button>
-            </div>
-            <input v-model="topup.until" @input="topup.preset = null" type="datetime-local" :min="localInput(new Date())" :max="localInput(monthEnd())" aria-label="Valid until, date and time" :class="[inputClass, 'mt-2']">
+            <button type="button" @click="topup.until = ''" :aria-pressed="!topup.until"
+                    class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest border transition-colors"
+                    :class="!topup.until ? 'bg-[#D72821] border-[#D72821] text-white' : 'border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#D72821]'">End of month</button>
+            <input v-model="topup.until" type="datetime-local" :min="localInput(new Date())" :max="localInput(monthEnd())" aria-label="Valid until, date and time" :class="[inputClass, 'mt-2']">
             <p class="mt-1.5 text-[11px]" :class="topupEnds(topup.until).bad ? 'font-bold text-[#D72821]' : 'text-slate-500'">{{ topupEnds(topup.until).text }}</p>
           </fieldset>
           <div class="pt-2 flex justify-end gap-3">
@@ -1158,19 +1156,13 @@ const removePin = async (pin) => {
 const actionBtn = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-all';
 const isActing = ref(false);
 const topup = ref(null);
-const openTopup = (dept) => { topup.value = { dept, amount: null, note: '', until: '', preset: 'End of month' }; };
+const openTopup = (dept) => { topup.value = { dept, amount: null, note: '', until: '' }; };
 // Masa berlaku Temporary balance: until kosong = sampai akhir bulan; lewat akhir bulan dipotong server ke akhir bulan.
-// Tombol cepat mengisi tanggal-jam, yang masih bisa diubah.
-const validityOptions = [{ label: 'End of month', days: null }, { label: '1 day', days: 1 }, { label: '3 days', days: 3 }, { label: '7 days', days: 7 }];
 const dateTime = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 const monthEnd = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + 1, 0, 23, 59); };
 const pad = (n) => String(n).padStart(2, '0');
 // Format <input type="datetime-local">: waktu lokal browser, YYYY-MM-DDTHH:mm
 const localInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const pickValidity = (o) => {
-  topup.value.preset = o.label;
-  topup.value.until = o.days ? localInput(new Date(Date.now() + o.days * 86400000)) : '';
-};
 const topupEnds = (until) => {
   if (!until) return { text: `Ends at the end of this month (${dateTime(monthEnd())}).` };
   const d = new Date(until);
